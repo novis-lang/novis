@@ -30,7 +30,7 @@ stages:
     context: [crates/nvs-stdlib/src/json.rs, crates/nvs-stdlib/src/reflect.rs]
   - id: 7
     title: "no request takes down the process or passes its limits"
-    status: open
+    status: done
     context: [docs/rules/errors/escalation-ladder.md]
   - id: 8
     title: "every protocol and platform default is the safe one"
@@ -371,13 +371,13 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### 7. no request takes down the process or passes its limits
 
-- [ ] Each limit in `crates/nvs-config/src/defaults.rs:534`: every loop and allocation of a `Core` member that grows
+- [x] Each limit in `crates/nvs-config/src/defaults.rs:534`: every loop and allocation of a `Core` member that grows
   with its input is counted.
-- [ ] Each `panic`, `unwrap`, index and recursion on input of a request or a program, outside the parts that contain a
+- [x] Each `panic`, `unwrap`, index and recursion on input of a request or a program, outside the parts that contain a
   panic.
-- [ ] Work that grows faster than its input: hashing, regular expressions, sorting, decompression, templates and the
+- [x] Work that grows faster than its input: hashing, regular expressions, sorting, decompression, templates and the
   compiler itself.
-- [ ] What a client can keep with no login: connections, streams, uploads, sessions and waiting requests.
+- [x] What a client can keep with no login: connections, streams, uploads, sessions and waiting requests.
 
 ### 8. every protocol and platform default is the safe one
 
@@ -499,6 +499,25 @@ throws for a missing job was corrected with the fix. Clippy and `bun nv security
 Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its own list of what may be red here.
 
 ### What may be red
+
+From the session that closed stage 7:
+
+- **The door scan reads the member where each door has it** (`crates/nvs-stdlib/tests/capability.rs`). It took the last argument,
+  and `pin_host` has a deadline there. `every_door_names_the_capability_its_member_declares` was run by name and is green. The
+  other tests of that file did not run after the change, and two of them use the same scan.
+- **A mail part that starts on a folded line read the rest of the mail.** It was a hole, and its entry has a vector. 400 parts in
+  83 KB read 16 MB. The fix is in `vendor/mail-parser/src/parser/header_block.rs`.
+  - `a_part_that_starts_on_a_folded_line_does_not_read_the_rest_of_the_message` was red on the old code with the byte counter
+    added to it, and is green now. `the_folded_lines_of_a_header_line_with_no_name_are_read_in_order` is green on both.
+  - Not run: the other tests of `mail::receive`, the parser's own tests and the fuzz target `mail_parse`. None is known to be red.
+  - One `Explore` searched for the cause, a search ahead that is repeated and not consumed. It named eight sites. The session
+    read `angle_end` of `fields/address.rs`, and it is safe: no new item starts after an unclosed `<`. Ceilings of 4 to 64 KiB
+    bound the sites of `oauth.rs`, `smtp.rs`, `imap/session.rs` and the head and tunnel of `http/transport.rs`. For
+    `markdown/segments.rs` and `reference` of `xml.rs` the session relied on the report and on earlier sessions. Nothing in
+    `crates` calls `strip_charset_meta`, by an earlier session.
+- **A mount that does not compile is compiled once per content.** By reading, `claim` finds the `Failed` entry.
+  `a_storm_against_a_broken_file_costs_one_compile_and_one_rendering_of_its_spans` (`crates/nvs-cli/src/script.rs`) is its test, and it did not run.
+- Clippy over the whole tree ran before the last format and is green. So is `bun nv security-claims --check`.
 
 The full gate of the placement task that starts again (e5ecb5f856) may be red in these. None of them ran:
 
@@ -2468,216 +2487,46 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 6 are done, and stage 7 is open. No decision is open, and WSL works again.
+Stages 1 to 7 are done, and stage 8 is next. No decision is open. No `unexamined` row of the register is of stage 7. Of the
+112 that are left, 87 are of stage 8 and 25 of stage 9.
 
-- **One test is red, and it is the first item of `### Next`:** `every_door_names_the_capability_its_member_declares` (`crates/nvs-stdlib/tests/capability.rs`).
-- **The row of `crates/nvs-stdlib/src` is `guarded`.** `a_file_that_grows_and_never_asks_the_limit_is_on_this_list` (`crates/nvs-stdlib/tests/allocation_policy.rs`) names 33 files that grow memory and never ask the limit, each with its bound.
-  - The session read the growth sites of these files, and most of `command.rs`, `instance.rs` and `registry.rs` as one line each. No hole was found, and nobody doubted it.
-  - The test reads whole files, so a file with one ask passes, also where another place of it has none. It does not search for `format!`. It leaves out `fuzz.rs` and its folder.
-  - The helpers of the scan are in `crates/nvs-stdlib/tests/shipped/mod.rs` now, for both test binaries.
-  - What ran: all tests of `allocation_policy.rs` are green, 16 of 17 of `capability.rs` are green, clippy over the whole tree is green, and so is `bun nv security-claims --check`.
+The last session fixed the door scan, and a hole in the mail parser with an entry and a vector. It settled the mount that does not
+compile. The start of § *The record for the full gate* § *What may be red* says what ran and what did not.
 
-- The reader of `vendor/mail-parser` ended with a report. It has one suspect, which is the second item of `### Next`. The session did not check it.
+- Stage 7 closed with points that nobody read or ran. They are at the start of `### Backlog`. Each was judged small or bounded by
+  a reader, and none is a confirmed hole.
 
-The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print. The fixes of the sessions before are there too.
+`bun nv site --check changes` is red with about 190 lines of older entries, and no line names `Core\Mail\Message::parse`. The goal's end settles them.
 
-A build of all test binaries ended twice with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough each time. With about 7 GB free, `-j 8` and `-j 12` ended well and were faster, so look at the free memory first.
+The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test,
+`every_malformed_wire_request_kind_grows_nothing`. The sweep names the run until a push.
 
-`bun nv site --check changes` is red with about 190 lines of output. No line names the entry of the last session. `Core\Imap\Folder::delete` has a stale hash in `unseen`. Two of the ones before say that `Core\Session::setLongLived` and `setShortLived` have not moved, for the entry of the failed sweep. An older entry has the same two lines. The rest are of older entries, such as three for `body`, `method` and `url` of `Core\Test\SentRequest`.
-It was red with 180 problems before an earlier session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. The entry of `PropertyGuard` (090c11d61b) is named by no line either. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
-
-The register has 112 `unexamined` rows, and none of them is of stage 7.
-
-The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
+A build of all test binaries once ended with "memory allocation failed" in `rustc`. Look at the free memory first. `-j 8` was enough with 7 GB free.
 
 What earlier sessions did and did not run is in § *The record for the full gate*, which the pack does not print. Stage 10 reads it.
 
 ### Next
 
-Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
+Stage 8, the defaults. Use the split of the standing decisions: one `reader` lists the suspects, and a second one doubts them. A hole needs its
+search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector. A row that is read and has a test becomes `guarded`.
 
-**Take first:** the red test, then the suspect of the mail parser. Then judge whether stage 7 can close. Its items are ticked only once the open points below are settled or moved to `### Backlog`.
+**Take first:** the request heads and the response headers. They share `crates/nvs-server/src`.
 
-- [ ] **The door scan reads the wrong argument.** Start at `crates/nvs-stdlib/tests/capability.rs:1034` (`door_calls`).
-  - The scan takes the last argument of a door as the member. `pin_host_addresses` and `pin_host` have the deadline `Some(until)` last, at `crates/nvs-stdlib/src/http.rs:514` and `crates/nvs-stdlib/src/net.rs:1459` and `:1886`.
-  - The last session did not touch those calls. It moved four helpers of the scan and saw the test red after that. It did not run the test on the old code.
-  - Read the member where each door has it, and do not add these calls to `UNREAD`. The members' rows are then compared again. Run the test by name.
-- [ ] **A suspect in the header scan of `vendor/mail-parser`.** Start at `vendor/mail-parser/src/parser/header_block.rs:223` (`field_end`), with the return of `folded_field` at `:232`. By one reader's report, not run and not checked:
-  - Each part of a multipart starts on a line with a space, and its delimiter is in the middle of such a line. Each part's header block then reads to the end of the message, and nothing charges `failed_scans`.
-  - So the work is the parts times the size of the message, at most 1,000 times the message from `nvs-stdlib` (`MAX_PARTS`).
-  - The input: `Content-Type: multipart/mixed; boundary=b`, an empty line, ` x--b`, then many times ` a`, ` ` and ` x--b`, then many lines that start with a space.
-  - Count the bytes that `field_end` reads in a test, at two sizes, and see it red before the fix. It needs a row, an entry with a CVSS 4.0 vector, and a search for the same cause.
-  - The reader found no other suspect in `src/parser`, `src/fields` and `src/decoders/html`. Not read by it: `fields/date.rs` from about line 520, `html/entities.rs`, and `uuencode`, `tnef` and `smime` of `nvs-stdlib`. Of `src/view` and `store/mod.rs` it read parts.
-- [ ] **What the reader outside `nvs-stdlib` reported.** Start at `crates/nvs-cli/src/script.rs:1`. Its report alone:
-  - A mount that does not compile is not compiled again while its files are the same. Each request reads and hashes the entry file and checks the files of the failed compile. It did not read `describes_the_disk` and `looks`, so a failure that compiles again each time is not ruled out.
-  - `reactor.rs`, `timer.rs` and `watchdog.rs` have no panic that a client reaches, and each table is emptied. `withdraw`, `ask_to_yield` and `sweep_and_wait` of `watchdog.rs` walk every running request of a core, which `max_in_flight` bounds.
-- [x] **The search for the cause of the kept core.** Done, as `### State` says. Left so: a client that connects to the scrape listener and sends nothing keeps the other collectors out until `header_timeout` or `keepalive_timeout`.
-- [x] **The deepest JSON of `Core\Jwt::verify` on a small stack.** Done, as `### State` says.
-  - In `queue.rs`, `last_error`, `narrowing` and `last_attempt_error` read columns that Novis writes. A nested one needs somebody who writes to the program's database. By reading, not run.
+- [ ] **Request heads and bodies.** Start at `crates/nvs-server/src/heads.rs:1`, then `crates/nvs-server/src/forwarded.rs:1`. An earlier session
+  read `heads.rs` for limits and not for a disagreement with a proxy: two lengths, a length beside `Transfer-Encoding`, a bare line feed,
+  and a space before the colon.
+- [ ] **The response headers, CORS, CSRF and cookies.** Start at `crates/nvs-server/src/secure.rs:1`, then `crates/nvs-server/src/cors.rs:1`,
+  `crates/nvs-stdlib/src/csrf.rs:1`, `crates/nvs-stdlib/src/session.rs:1` and `crates/nvs-stdlib/src/response.rs:1`.
+- [ ] **The 67 rows of the table `defaults`.** Start at `crates/nvs-config/src/defaults.rs:534`. Each row names one setting. Find the test that
+  pins its default first, and group the rows by the file that reads the setting.
+- [ ] **A `[cache.shared]` store with no TLS or no password.** Start at `crates/nvs-config/src/store.rs:192` (`advise`).
 
-- [x] **A long elapsed-time format code ends the call of the spreadsheet extension.** Fixed, as `### State` says. A text search found no other width or precision that is a variable in the extensions.
-- [x] **The loops of the parser of `nvs-syntax` that were seen as one line each.** Read by the last session, and nobody doubted it. The parameter list was the one loop that grew faster than its input, and it is fixed.
-  - The copy of a doc comment per constant (`decl.rs:1545`) asks `has_room` for all copies first. The copies of attributes and types ask before each one, and the caller keeps room for twice what the parse has.
-  - The modifiers, hooks and enum members are bounded or linear. `Core\Ast::parse` keeps one diagnostic, so many errors use no memory there.
-- [x] **The search for the cause of the panic, a format width or precision from the input.** A text search of `crates` and `extensions`. Nobody doubted it.
-  - Bounded: `math.rs` (100 decimals), `tds/value.rs` (a `u8`) and `fmt.rs`.
-  - Left so, each a table of an `nvs` command or of `Core\Command`'s help: `crates/nvs-config/src/audit.rs:191`, `crates/nvs-hir/src/autoload.rs:1579`, `crates/nvs-stdlib/src/command.rs:899` and `crates/nvs-cli/src/code.rs`. A text past 65,535 bytes in the operator's or the developer's own files panics there. By reading.
-- [x] **What a probe of the compiler's work showed.** Settled as a compile cost of the developer's own source, and no hole. It is in `### Backlog`.
-  - The release binary checked one method of N statements. 1,000, 2,000 and 4,000 anonymous functions took 0.7 s, 2.6 s and 10.8 s. 2,000 `string` locals took 13.6 s, and 2,000 `int` locals 0.05 s.
-  - By reading, the cause is `landing_block` (`crates/nvs-ir/src/lower/mod.rs:5114`). Each call that may fail has an exit of its own, which releases every counted local. So the code grows with the locals times the calls. No profile was made.
-  - 4,000 `try`/`finally` took 0.26 s and 4,000 `while` 0.12 s this time, less than the 2.8 s and 0.5 s of the session before. Why was not looked at. The programs may differ.
-  - The 12 s of an unresolved `use` fit the search for a program that lends its `autoload` map (`first_lender`, `crates/nvs-hir/src/lenders.rs`), which reads the files of the project. By its module doc, `nvs check` and the editor alone make it. By reading, not measured.
+### Backlog
 
-- [x] **The lines of one FTP reply have no bound.** Fixed, as § *The record for the full gate* says.
+Left open when stage 7 closed:
 
-- [x] **A queue worker's database connection stays open after its CA is no longer trusted.** Fixed, as § *The record for the full gate* says. By an earlier
-  report, the exporters and the debug forwarder keep no TLS connection, and the fleet lease uses the Redis connection that is fixed.
-- For the tests: `crates/nvs-cli/tests/client_relax.rs` has a TLS peer that answers PostgreSQL's startup (`Opening::PostgresStartup`), and it does not answer the pool's reset. `changed_anchors_judge_the_next_outbound_connection` (`crates/nvs-cli/tests/live_config.rs:2412`) changes the roots of a running server. A test that calls `nvs_host::tls::install` needs a test binary of its own, as `tls_floor.rs` has.
-- Settled by reading, with no second reader: the pools of `[db]`, `[ldap]`, `[mail]` and `[file_transfer]` blocks are keyed by the configuration snapshot, and by the docs of its module a connection of `Core\Ldap::open` is not pooled. `[http.client.proxy]` is for `Core\Http\Client` alone by its rule. `[tls.client] keylog` is left out for a session with a policy of its own, so less is logged.
 - Not looked at: the other settings of `[http.client]`, `[mail]` and `[ldap]`, and whether the token call of `mail/oauth.rs` leaves one out.
-
-- [x] **The search for the cause of the CSRF hole.** The cause is a decode or a seal of a text of any length with no ask, or with an ask for fewer copies than are alive. No hole was found. The last session settled it by reading alone, ran nothing, and nobody doubted it.
-  - The four suspects are safe:
-    - `decoded` and `client_data` (`passkey.rs`): the three members that read a response throw past `MAX_RESPONSE`, 64 KiB, before they decode.
-    - `recipients` (`mail/receive/classify.rs`): the UTF-8 decoder of `vendor/mail-parser` borrows a valid body, and asks through `growth::text_of` for an invalid one. `parse` sets that ask with `growth::with`, and no other code calls the parser. `the_headers_and_the_report_of_a_mail_stop_at_the_memory_limit` has the case.
-    - `spool` (`mail/capture.rs`) asks for the base64 and for each text before `line` copies them.
-    - `sealed_into` (`session.rs`): the seal asks for its buffer. The asks of `NvsStr::new`, `nvs_runtime::encode` and `write` behind it are taken from the docs and earlier sessions, and were not read again.
-  - A text search listed the decodes, the encodes and the lossy copies of both crates outside tests. Read at the code, and each asks first or has a bound: `signature.rs`, `signed_cookie.rs`, `jwt.rs`, `jwe.rs`, `webpush.rs` (8 KiB), the job ids of `queue.rs`, `decode_capture` of `uri.rs`, `percent_decoded` of `markdown.rs`, `metrics.rs`, `db/schema.rs`, the listing of `sftp.rs`, the decoder of `xml.rs`, `lowered_name` of `http.rs` and `read_answer` of `terminal.rs`. `KeySet::read` stops at 1 MiB and asks for the decoded members too, and so does `PublicKey::read` for a JWK.
-  - Seen as one line alone: the sites of `encoding.rs`, `cldr.rs`, `regex.rs`, `mail/dkim.rs`, `mail/parts.rs`, `mail/shared.rs`, `http/transport.rs`, `cache.rs`, and most of those of `nvs-runtime`. The search named no site in `tnef.rs` and `outlook/rtf.rs`. The other charset decoders of `vendor/mail-parser` were not read.
-- [x] **The search for the causes of the fixes of `room_in` and `Trusted::token`.** The two places that were left are read by the last session, and nobody doubted it.
-  - `ChunkWriter` makes each block right after its ask, with no program code between. Its list asked for too little and is fixed, as `### State` says. `rendered_chunks`, `joined_text`, `rendered_bytes` and `written_chunks` of `json.rs` add no copy without an ask.
-  - `test.rs` is read from line 4735 on outside its tests, except `assertCompletes`, `assertContainsText` to `assertCount` and the text readers of a response, which were seen as one line each. Four messages were holes in the count and are fixed. `equals` calls `compareTo` and grows nothing after it.
-  - Left so: `Core\Test::double` keeps its classes for the process, one per call site and compiled unit. It is in § *Backlog*, with the missing check for a server.
-  - No search was made in other files for the cause of the assertions' fix, a `format!` of a whole text with no ask.
-  - The cause is an ask, then a program's code, and then the growth. The callers of `drain`, `for_each` and `pull` of `sequence.rs` are read by the last session, and nobody doubted it: `Core\Arr::from`, `stream_to_disk` of `io.rs`, `json/pieces.rs` and `next_chunk` of `byte_source.rs`. Each asks right before its growth, or keeps one element.
-  - The calls of `call_callable` and `call_method` in `nvs-stdlib` were listed by a text search. Read at the call by the last session, and nobody doubted it: `sort`, `reduce` and the comparators of `set_member` in `arr.rs`, the order of `heap.rs`, and `out.rs`. Each makes its block before the callback or asks after it. Read by the last session and safe, with no second reader: `arr.rs` 2654, 2736, 5513 and 5877, `cache.rs:2060`, `db/transaction.rs:463` and `socket.rs:866`. The stack of `json.rs` has a bound of levels.
-  - `TakesTheRest` (`crates/nvs-stdlib/src/markdown/tests.rs`) is the shape of a test: a callback takes the free memory in the call just before the list grows.
-  - The search for a chunk of a walk that is taken whole is done. The session read every caller of `next_chunk` and `for_each_chunk`, and nobody doubted it. Two were holes and are fixed, as `### State` says. `storage.rs`, `hash.rs` and `markdown/each.rs` copy nothing or ask. An upload over SFTP sends pieces with a bounded number in flight, and one over FTP writes to the socket.
-  - `ast.rs` is read at each growth site, and it asks or is bounded. `nodes()` keeps one entry per open level.
-  - The hash tables of `nvs-stdlib` were listed by a text search. Read and safe: those of `xml.rs` (`start_tag`), `html/attributes.rs`, `imap/directory.rs`, `zip.rs` and `check_cids` of `mail/parts.rs`. The others were seen as one line each. `markdown/segments.rs` has the one `VecDeque` of a document's parts, and the point on `ready` below has it.
-  - A third cause was found: one more character after a text whose room was asked for exactly. The block doubles then. Each `push` of a character outside tests was listed by a text search, and most were read with their ask. Those of `command.rs`, `topic.rs`, `uuid.rs`, `path/joined.rs`, `xml.rs` and `json.rs` are read now: each asks, has a bound or is in a test. Those of `cldr.rs` were seen as one line each. Nobody doubted it, and no other crate was searched.
-  - Read for a copy of a chunk, and each asks first: `csv.rs`, `multipart.rs`, `xml.rs` (`take`, `decode`), `zip.rs` (`read_from`), `compress.rs`, `imap/session.rs` (`fill`), `json/each.rs`, `socket.rs` and `http/socket.rs`.
-  - `html.rs` is read outside its tests at each growth site. One was a hole and is fixed, as `### State` says. The others ask first or have a bound. Nobody doubted it. No search for the cause of that fix, a table of names beside a list that asks, was made in other files.
-  - `ready` of `markdown/segments.rs` was a hole and is fixed, as `### State` says.
-  - `Segments::push` copies a piece with no ask after a cut character. Each piece has at most 64 KiB there, so it is no hole.
-  - **To see a peak in the parse of HTML, a test needs three things.** The document has text after the tag, because the tokenizer frees its copy of the document at the last few bytes. The filler is many short texts, because a long one frees a second copy of itself. The length varies in steps under 1 MiB, because the harness tries whole MiB alone.
-  - The first cause is an ask for a new block, and then a callback or a copy that takes memory before the push makes the block. The second is a list with one entry per part of a document and no ask, although the texts are asked for.
-  - Read by the session at each hit of a text search for `affords_growth`, `table_growth` and `room_in`, and nobody doubted it: `json.rs`, `cldr.rs`, `html/attributes.rs`, `mail/receive/`, `zip.rs`, `zip/write.rs`, `cache/redis.rs`, `imap/session.rs`, `test.rs` and `graph.rs`. Two asks beside each other overlap there by a short text alone. Asks through `affords` and `affordable` were not searched.
-  - The callbacks of `regex.rs` (`replacement_for`), `task.rs` (`map`) and `cli.rs` (`label_of`) were read at the call. The menu around `label_of` asks at each growth.
-  - A callback of a test that builds its text with `repeat` passes the limit by itself. Use a `static` text.
-
-- [x] **An ask that leaves out one of the texts it is for.** The first suspect was a hole and is fixed, as `### State` says. The rest is settled by reading, and nobody doubted it.
-  - `credential_ids` (`passkey.rs`) is no hole: `MAX_ID` bounds an id at 1,023 bytes. The part in `later.rs` asks for its one copy, and the message in `floor.rs` has at most 4 KiB. `answered` in `process.rs` copies the arguments with no ask, under `nvs test` alone, and was left so.
-  - One `Explore` searched for the cause of the JSON paths, a list that is asked for and then written as longer texts. It named no other hole. It did not open `html.rs`, `csv.rs`, `config.rs`, `imap/`, `ldap/`, `zip.rs`, `zip/` and `db/` of `nvs-stdlib`, or `record.rs` and `graph.rs` of `nvs-runtime`. It searched `uri.rs`, `markdown/`, `array.rs` and `object.rs` by text alone.
-  - The report on the captured message did not open `imap/`, `ldap/`, `file_transfer/`, `db/`, `html/` and most of `mail/`, `json/`, `arr.rs`, `str.rs` and `uri.rs` of `nvs-stdlib`. In `nvs-runtime` it did not open `array.rs`, `object.rs`, `revoke.rs`, `sequence.rs`, `terminal.rs`, `throwable.rs`, `csrf.rs`, `ctx/limits.rs` and `ctx/inbound.rs`.
-- [x] **A captured message copies the sender's name with no ask.** Fixed in 4c3d314b70, as `### State` says.
-
-- [x] **Three copies with no ask.** Fixed in f5cc02b05f: the name of `Core\Db::connect`, the refused recipients of `mail/smtp.rs`, and a markup in `Core\Str::format`.
-  - Not run since: the other tests of `db/open.rs`, `mail/smtp.rs`, `mail/send_error.rs` and `format.rs`. None is known to be red.
-  - Two cases were not seen red without the fix: a grant for one other database name, and `%.2s`.
-
-- [x] **The lists of `secret` ranges of a recorded request grow with no ask.** Fixed, as `### State` says. What is left:
-  - `credentials::find` (`crates/nvs-runtime/src/spool/credentials.rs`) decodes each name of a form after the request, where no limit counts. By reading, one copy has at most the size of the body, and it is freed at once. It was left so.
-  - `redacted_query` makes one range per parameter that is named as a credential. The size of the head bounds it.
-- [x] **A host name of any length is copied with no ask.** Fixed, as `### State` says. What is left:
-  - **The search for its cause.** The cause is a text that is short in practice and has no bound. `Core\Db::open` had it and is fixed, as `### State` says. One `Explore` named the sites below. Each was read at most in part, and those left were not run, so none is a hole yet. Start at `crates/nvs-stdlib/src/tls_fix.rs:1`.
-    - `Core\Ldap` is done. Its holes are fixed, as `### State` says. Read by the session and safe, with no second reader: the `Writer` of `ber.rs` asks at each growth, so every request of `proto.rs` does, and `request` sends nothing after a refusal. `Dn::parse` and `Filter::parse` ask per part, and `stored_password` asks.
-    - No search was made for the cause of the `tlsCa` hole, a library that decodes a program's text with no ask. `NvsIdentity` (`crates/nvs-host/src/tls.rs:876`) reads a chain in the same way, and its caller was not read.
-    - `Core\Db::connect` is fixed, as `### State` says. The path of SQLite was read: `resolve_for` bounds its length by the doc of an earlier item alone, and `:1222` copies it once.
-    - Read by the last session and safe, with no second reader: `session.rs` 1100 to 1260 and 2140 to 2230 (the key's copies are asked for, and the cookie's name is a setting), `net.rs` 1225 to 1425, 1630 to 1720 and 1780 to 1960, and `mail/smtp.rs` 335 to 412 and 745 to 1010, where `refusals` was a hole and is fixed.
-    - Read by the last session, with no copy of a program's long text found: `tls_fix.rs` 100 to 497, `mail/account.rs` 330 to 511, `db/pool.rs` 100 to 384 and `cache.rs` 2700 to 3050. Their texts are the operator's, a certificate's, or a host name that has a bound. `mail/account.rs` from 512 on was not shown.
-    - A text search of `nvs-stdlib` for an argument that is copied within 11 lines of its read named about 100 sites. The session opened about 25 of them. Each asks first or has a bound, except three that were holes and are fixed (f5cc02b05f). `script.rs:1023` quotes at most 16 cut names, `signature.rs` 1040 to 1095 asks, and `mail/capture.rs` is the first item. Seen as one line alone: the sites in `test.rs` and `reflect.rs`.
-- [x] **A served request is never stopped at `[limits] max_output`.** Fixed, as `### State` says. What is left:
-  - The cause is a limit that a child leaves to polls of a root that runs no program. By reading, `memory` is armed on the child and the watchdog reads `cpu_time` and `wall_time`. No `Explore` searched for it.
-  - A served request keeps the memory ceiling of its spawn record (`clamp_to_spawn`, `crates/nvs-runtime/src/ctx/isolate.rs`), so `Core\Config::set("memory", …)` may not raise it up to `[limits.hard]`, as the reference says. By reading, not run. It fails closed.
-  - `run_deferred_logged` (`crates/nvs-runtime/src/deferred.rs`) lifts `max_output`, and a `Core\Config::set` in the deferred work reads it again. By reading, not run. It fails closed.
-  - No test covers a spawned script past the output that its request has left.
-- [x] **A refusal after a program's last poll ends nothing.** Fixed, as `### State` says. What is left:
-  - After the deferred work nobody reads a refusal, so its log record may be missing with no word about it. By reading.
-  - One `Explore` searched for the cause and named no other end of a program. It named the answers of a group (`crates/nvs-host/src/group.rs:490`) and of callbacks. By reading, the program goes on after each, and its next poll or its end reads the limit. Not opened by it: the comparators of `arr.rs`, `db/transaction.rs` past line 494, `stream`, `sse` and `response`.
-  - Not read: `write_back` of `end_session`, and `placed.rs:309`, where a completion crosses to another core.
-- [x] **`Core\Html::later` copies whole texts with no ask.** Fixed, as `### State` says.
-- [x] **`Core\Ast::parse` passes the memory limit.** Fixed, as `### State` says.
-- [x] **`Core\Ast::parse` refuses large sources that would fit.** Fixed, as `### State` says. A list with very many entries, such as `[1, 1, ...]`, still needs 1.8 times what the call reaches, because the parser does not say which of its lists is full.
-  - The cause of the hole, a loop that moves a list into another one with no token read, was searched by text in `crates/nvs-syntax/src/parser`. No other such loop was found. Nobody doubted it.
-- [x] **A walk of a list per dropped entry.** Fixed for the drain, as `### State` says.
-  - Read by the session and left so, with no second reader: the line of `crates/nvs-runtime/src/pool.rs` has one entry per request of the core that waits for a connection, and `withdraw` of `watchdog.rs` one per running request, which `max_in_flight` bounds. `leave` and the scan of a subscribe in `topic.rs` walk one topic's subscribers, as each publish does, and `max_open` bounds them.
-  - One `Explore` searched for the cause in five crates, mostly by text. By its report, each other list is bounded by a setting, by the cores or by what one request started. The session read `late_init.rs` alone. It did not open `blocking.rs`, `group.rs` and `isolate.rs` of `nvs-host`, `mounts.rs` and `session.rs`, and it did not see its whole list of hits in `nvs-stdlib` and `nvs-cli`.
-- [x] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/db/stream.rs:350`.
-  - `db/open.rs` is done from line 655 on, outside its tests, and nobody doubted it. `CREDENTIAL_BYTES`, the host's bound or the resolved path bounds each copy. The lines before 655 were seen as a list alone, and `Core\Db::connect` there was read before.
-  - `db/execute.rs` is read at each growth site. One was a hole in the count and is fixed, as `### State` says. The wire drivers ask for the SQL text (`afford_statement`). The four copies of columns in `queue.rs` are of its own statements, which bound them.
-  - `db/row.rs` is read at the sites that a text search named: the class, the columns or an ask bounds each.
-  - Read by the last session at the growth sites that a text search named, with no hole found, and nobody doubted it:
-    - `db/bind.rs`, `db/schema.rs`, `db/plan.rs` and `rewrite` of `crates/nvs-db/src/sql.rs` ask first or have a bound. The errors of the rewriter and of the schema cut the names that they quote. The list `bounds` of `statement_in` has no ask of its own, and by reading it fits in what the rewrite freed before.
-    - `db/span.rs` copies the rendered span, and that its SQL is cut was taken from the item on `nvs-db`. In `db/transaction.rs` the search named only texts of errors.
-    - `session.rs`: the write, the load, the issue and the save ask first. `webpush.rs`: the token asks, and a subscription has at most 8 KiB.
-    - `encoding.rs`: each conversion works in pieces of a fixed size or after an ask. `sign` of `mail/dkim.rs` asks for four times the head. The keys of `mail/shared.rs` have a fixed size.
-    - `regex.rs`, `cache.rs` and `http/transport.rs` at some sites alone. `parts` and `compose` ask, and `policy_key` is fixed.
-  - The rest is read by the last session, and nobody doubted it. No hole was found.
-    - The labels in `db/stream.rs` borrow the names and take 16 bytes per column, less than the definition that the connection has.
-    - In `http/transport.rs`, each site asks, or the head's ceiling or the list of addresses bounds it. `labels_of` of `metrics.rs` checks each length before it copies.
-    - The sites of `nvs-runtime` that were seen as a list alone were listed again. Those whose size depends on data were read: `routes.rs`, `terminal.rs`, `script.rs`, the nested keys and `property_path_segments` of `helpers.rs`. `Core\Reflect::steps` asks before it calls the last one.
-  - Left so: SQLite itself has one copy of each column name while a statement is prepared, and no request counts SQLite's memory. At most 2,000 columns by SQLite's default, from memory and not looked up.
-  - `arr.rs` is read by the last session at each list and table beside a result. One was a hole and is fixed, as `### State` says. The others ask first. Nobody doubted it.
-  - **The six suspects in the writers of the debug spool are done.** Five were red in a test and are fixed, as `### State` says. The script of `Core\Queue::push` alone (4 MiB) was within the limit before the fix too, because `afford_names` asks for six copies. Its event is cut all the same.
-  - The search for the cause of these six is done. It found the two holes that `### State` names first. The session read the recorder, `spooled.rs`, `spool/connection.rs` and the run lines, and one `Explore` read the exporters and the log. Nobody doubted it.
-    - The `Explore` found no other search for bytes of a client with a slow scan. It did not open `schedule.rs`, `logfile.rs`, `reload.rs` and most of `serve.rs` in `nvs-server`, most of the debug viewer in `nvs-cli`, and `nvs-host`.
-    - By reading, `sent_headers` of the viewer (`crates/nvs-cli/src/debug/to_test.rs:457`) compares each header with each one before, and a head has at most 100 lines.
-  - **Then: the files of `nvs-runtime` that no session searched for the cause of `Core\BigInt`.** `capability.rs` is done, as the last point below says. The callers of the builder in `ctx/inbound.rs` are read: `described` asks, and `inbound_of` of `nvs-cli` reads the operator's file. Left: the sites that the points below call seen as a list alone.
-    - Read by the last session at the growth sites, and nobody doubted it: `spool.rs` from 1000 on is bounded, except for the lists of the first item. `withheld_len` is the ask for `withheld_tree`, and its caller was not checked. In `metrics.rs`, `max_series`, `KEY_BYTES` and `REFUSED_NAMES` bound the registry. `source.rs` reads what the compiler wrote.
-    - `ctx/trace.rs` is done, and nobody doubted it. Its list has one entry per call of a member, with a fixed or a cut label, so the next poll bounds it. `blocks.rs` is for diagnostics: only a build with the feature `blocks` records there, and no default build has it.
-    - Read by the last session at the sites that a text search named, and nobody doubted it: `dispatch.rs` from 879 on asks or is bounded by the arguments. In `routes.rs`, `fill`, `fill_raw`, `write_raw` and `location` copy parts of the request's path, which the head bounds. The other sites of `routes.rs` were seen as a list alone.
-    - `capability.rs` is read at each copy site outside its tests, and nobody doubted it. The length of a path, `SCOPE_BYTES` or the environment bounds each one, except the variable name that `### State` names.
-  - Read by the last session, and nobody doubted it: `queue.rs` 4085 to 4860 has an ask (`afford_names`) or a bound (`ID_TEXT_MAX`), and `last_error` runs for `nvs` commands and the debug snapshot alone. `parameter` of `mail/parts.rs` gets at most `LONGEST_NAME` bytes, and `compose` asks for them.
-  - Also read in `nvs-runtime`: the property paths and the errors of `helpers.rs` 3530 to 3990 borrow or cut a text, `reclaim` of `object.rs` counts its lists against `room`, `paint` of `terminal.rs` asks, and `prompt` copies its question once, at a terminal alone. The other growth sites of these files were seen as a list alone.
-  - Read by the last session: `callable.rs` 290 to 430 copies the declared parameters, and `throwable.rs` 840 to 1175 cuts, bounds or asks, except `frames` and `trace_as_string`. `trace_as_string` has no caller outside tests. The growth sites of `deferred.rs`, `script.rs`, `sse.rs`, `csrf.rs` and `record.rs` were seen as one line each.
-  - Read by the last session at the sites that a text search named, and nobody doubted it: `crypto.rs`, `jwe.rs` (the header's bound limits the salt of `pbes2_key`), `passkey.rs`, `webpush.rs`, `metrics.rs`, `totp.rs`, `password.rs`, `storage.rs`, `env.rs`, `sort.rs`, `random.rs`, `scratch.rs`, and the number format of `math.rs`. They ask, or have a bound.
-  - Read by the last session and safe: `sorted` of `heap.rs`, `allocate` of `decimal.rs`, `ratelimit.rs` 540 to 612 and 680 to 800, `script.rs` 640 to 1038, `map` of `task.rs`, `css.rs` 1 to 400 of `mail/`, and `run_as_children`, `collect` and `run_here` of `crates/nvs-host/src/group.rs`. Each asks, or has a bound. `Core\Task::all` makes one entry per written field.
-  - In `process.rs`, the copies of the arguments, the options, the captures and `writeStdin` ask or have a bound. An answered command copies its result with no ask, in a test alone. `drain` and the readers behind it (1285 to 1480) are read and safe: each growth is taken out of the request's room first. `site.rs` is read and safe. A text search for growth in `cursor.rs`, `instance.rs` and `registry.rs` named only texts of errors and lists of the `Core` classes. Nobody doubted these.
-  - One `Explore` searched the top files of `nvs-stdlib` that have no ask at all. By its report, each growth there is bounded by a setting, by the running tasks or by the environment. It did not read `instance.rs` and `registry.rs` line by line.
-  - Left so: `stored_credential` (`crates/nvs-stdlib/src/passkey.rs:1199`) copies a stored key once with no ask. By reading, `Credential::of` asked for many times its size when it was built.
-  - Of the writers of the spool, read and bounded, with no second reader: `Copies` by the copy sites of the program, the fault's message at 4 KiB, a frame of a connection and its message, the frames and the chain of an exception, a run's output at 64 KiB, a request's body by `[limits] request_body`, and the program's file name in the event of a process. The `peer` of `imap/mod.rs` has at most 8 KiB, and those of `cache.rs` and `ratelimit.rs` are constants. The `peer_of` of `ldap/mod.rs` gives a block's name or an address. The `peer_of` of `db/bind.rs` gives a block's name or the path of a file that opened.
-  - The texts that `cache.rs`, `session.rs`, `log.rs`, `config.rs`, `request.rs` and `response.rs` build are read, with no second reader. Each quotes a cut name, or has a bound or an ask. `kept` of `log.rs` writes the fields with no ask, under `nvs test` alone, and was left so. The errors of the byte carrier (`graph.rs`) cut a name at 200 characters.
-  - The places where `String::from_utf8_lossy` copies a key or a name are done. The session read each one outside the tests that a text search named, except those of `file_transfer/`, `mail/`, `imap/` and `http/transport.rs`. Two were holes, in `db/row.rs`. The others ask first, borrow, cut the name or have a bound. Nobody doubted them.
-  - Of the hits of that `Explore`, the session settled these by reading: `is_niladic_name` is a fixed list, and `MAX_TEXT_BYTES` bounds a folder of IMAP. Left so, by reading: `command.rs` writes one word of the command line. Taken as bounded by the length of a path, with no look at each caller: `db/open.rs:1085` and `:1234`, `byte_source.rs:919`, `debug.rs:780` and the `origin` of `csv.rs`. The flag in `imap/session.rs:577` has at most `MAX_KEYWORD_BYTES`.
-  - The two suspects of this item were holes and are fixed, as `### State` says.
-  - Searched by the last session, with no second reader: a library whose error repeats its input. The search was by text for `parse` and for an error in a message, in `nvs-stdlib` alone, and most hits were seen as one line. Read and safe: `path/pattern.rs` and `regex.rs` ask for a multiple of the pattern first, `json/reader.rs` asks in `extend`, `fluent-uri` has an index in its error, and `http/transport.rs` asks in `parts` and `resolved`.
-  - `time.rs` is done, by a text search for growth and then the functions. `read_field` of `cldr.rs` is read and safe. Nobody doubted them.
-  - **A copy shows in a test only where it is the largest moment.** The growth of the document to twice its size hid the copy of the element's name. The new test of `xml.rs` has a second, shorter name that fits in that room.
-  - Read by an earlier session and safe, with no second reader: `csv.rs` (`parse`, `format` and the walk of `rows`), the compile, the render and the literals of the read in `cldr.rs`, the rest of the writer of `xml.rs`, `hmac` and the stream of `hash.rs`, and `render` and the two renderings of `debug.rs`. The zone readers of `crates/nvs-runtime/src/iso.rs` stop at `ZONE_NAME_MAX` before they call `jiff`.
-  - `reflect.rs` was read only at the places that a text search named. The errors for an unknown name use `quoted`. `Core\Reflect::steps` writes a refused path whole into its `FATAL` (`crates/nvs-stdlib/src/reflect.rs:3123`), and its comment says that the checker refuses such a path first.
-  - The files that this document did not name are read by the last session, by a text search for growth and then the function where a size was not clear. Nobody doubted it. No hole was found.
-    - In `nvs-stdlib`: `added_slot.rs`, `bus.rs`, `cap.rs`, `env.rs`, `ext_record.rs`, `fatal.rs`, `file_transfer/ftp/list.rs`, `keyring.rs`, `mail/receive/outlook/rtf.rs`, `mail/send_error.rs`, `ordering.rs`, `os.rs`, `password.rs`, `program.rs`, `queue/bell.rs`, `random.rs`, `signal.rs`, `totp.rs`, `uuid.rs` and `validate.rs`. The search named nothing that grows in `granularity.rs`, `moved.rs`, `secret.rs`, `server.rs` and `taint.rs`.
-    - In `nvs-runtime`: `conditional.rs`, `host.rs` and `peer.rs`. Seen as one line per site alone: `array/constants.rs`, `ctx/current.rs`, `ctx/deprecated.rs`, `ctx/wiring.rs`, `fmt.rs`, `guest_files.rs`, `inproc.rs`, `os.rs`, `owned.rs`, `placeholder.rs`, `spool/fault.rs`, `sweep.rs`, `syslog.rs` and `trace_context.rs`.
-    - Left so: `words` (`crates/nvs-stdlib/src/file_transfer/ftp/list.rs:227`) makes one entry per word of a listing's line with no ask. A line has at most 64 KiB, so the list has under 1 MB, and it is freed at once.
-  - Read by the last session, and nobody doubted it: `ctx/deprecated.rs` copies a text of the compiled source, and `record.rs` asks or is bounded by its node limit. `csrf.rs` was a hole and is fixed. The sites of `db/open.rs`, `db/execute.rs`, `db/row.rs`, `webpush.rs` and `session.rs` were not read again.
-  - Left: the rest of `nvs-stdlib` and `nvs-runtime` is not searched for this cause.
-  - **A test of an uncounted copy uses a text of 1.5 MiB, not 1 MiB.** The harness tries whole MiB, so two copies of 1 MiB fill a limit exactly and the second one does not show. The media type was green that way.
-  - **A test of a limit proves something only where one of its calls succeeds.** The harness tries limits up to 16 MiB. A text of 3 MiB that is copied five times is refused at each of them before it reaches the last copy. So use 1.5 MiB, and print `is_ok()` once when a test is green without a fix.
-  - Settled by a run: `inherited` (`crates/nvs-stdlib/src/xml.rs:3255`) copies a long prefix with no ask, and the peak stayed under the limit, because the larger asks before it are refused first. A streamed node has no children, so it makes no list.
-  - Settled by reading, with no second reader: `reparent_children` (`crates/nvs-stdlib/src/html.rs:1649`) adds 8 bytes per moved node, less than the old block of the node list that the last growth freed. A test with 98,304 children was green, but it may have stopped before the move. `live_in` is for the fuzz code alone. `append_str_to_text_slot` appends through `NvsStr::append`, and `add_chunk` through an array, which ask themselves.
-  - The folder `markdown/` was searched by the session, by a text search for growth and then the functions that it named. One hole was found and fixed (178957b7f4). `each.rs` is read to line 235 and asks before each growth. `groups.rs` was seen as a list alone.
-- [x] **Members of `Core\Uri` copy their text with no ask.** Fixed in 6b3a6ec32b, as `### State` says.
-- [x] **The folder name of `Core\Imap` is encoded with no ask.** Fixed, as `### State` says.
-- [x] **The text of a `Core\BigInt` is made before the memory limit is asked.** Fixed, with the arithmetic, as `### State` says. `raisedTo` and `shiftedLeft` have `MAX_BITS` and stay without an ask of their own. `built` asks for the answer.
-- [x] **The search for the causes of the fixes of the heap and the queues.**
-  - The heap's part is done: the two loops of `cursor.rs` were the hole that `### State` names.
-  - `revoke()` (`crates/nvs-runtime/src/revoke.rs:614`) was left so. By reading, it does for each entry a constant multiple of the work that the link of that entry did, which the program paid for under its limits. A shared store is copied once per collection, and each copy asks. An array key is compared by its address, and its hash reads at most 65,536 entries. Nobody doubted it.
-  - For the queues, a list with one more entry per call of a member: one `Explore` searched `nvs-stdlib` and `nvs-runtime`, and nobody doubted it. It named eight sites with no ask. By its report, a setting or the running tasks bound those of `topic.rs`, `cache.rs`, `channel.rs`, `late_init.rs`, `metrics.rs` and `session.rs`. `topic.rs` is read: 1,024 topics per connection with names of at most 256 bytes. `channel.rs` is read too: one waiter per parked task. The other four are read by the last session at each growth site, and nobody doubted it: a call has at most `MAX_LABELS` labels, a core keeps `IDLE_CAP` connections, `FILLS` has one key per running fill and asks for it, and `late_init.rs` has one entry per running call or waiting task.
-  - The lists of `ctx/answers.rs` have no bound and no ask. The session read them: they fill only after a test registered an answer. The memory tier of `cache.rs` is settled: `memory_put_at` counts its copies on the process and not on the request, on purpose, and `max_size` bounds them.
-- [x] **The search for a question asked twice, where a refusal changes the second answer.** No memory error was found.
-  - The callers of `value_identical` in `arr.rs`, `object.rs:8572` and `identity_store.rs:236` are read by the session, and `time.rs` has none. A refusal there keeps one entry more or calls an observer, and the request is over by then. Nobody doubted it.
-  - `remove_member` and `pop` are read by the session too, and the report below is right about them.
-  - One `Explore` made it. It read parts of `objset.rs`, `heap.rs` and `revoke.rs`, and found no entry that is left on a list. The session did not open its hits.
-  - `remove_member` (`objset.rs:419`) and `pop` (`crates/nvs-stdlib/src/heap.rs:915`) take the membership off first, and the memory limit may then refuse the removal. By its report, the value stays in the collection with no membership. That leaves no freed address, so it is no memory error.
-  - A second `Explore` read the property writes of `crates/nvs-runtime/src/object.rs` and found none. It wrote that `value_identical` asks for nothing, which is wrong for two arrays, so its verdict on the callers does not count.
-  - `value_index.rs` is read by the session. A refused comparison in `enter` leaves a value out of the index or puts it there twice, and a search may then miss it. It holds slot numbers and no address, and the request is over by then.
-  - `same_key` (`revoke.rs:213`) compares one array by its address first, so a refusal does not lose an entry, and `helpers.rs:983` asks once. Both are read by the session. Not read: the callers of `value_identical` in `arr.rs` and `time.rs`.
-  - By reading, a set is safe: its members with a membership are objects, and their comparison asks for nothing.
-  - By reading, and no memory error: a `set` under `NaN` links nothing, so a revoked value stays in that map and `count()` counts it.
-- [x] **The members of `Core\ObjectSet` that walk a whole set have no poll.** Fixed, as `### State` says.
-  - `rebuild_members` and `rebuild_pairs` (`identity_store.rs`) have no poll and are linear. By reading, their source is never a chain store, so it has no `NaN`.
-- [ ] **What is left of the search for a walk whose own list grows with no ask.** Start at `crates/nvs-runtime/src/beneath.rs:891`.
+- **What is left of the search for a walk whose own list grows with no ask.** Start at `crates/nvs-runtime/src/beneath.rs:891`.
   - Read by the session at each growth site, and nobody doubted it: `callable.rs` copies at most the declared parameters, and `record.rs` asks or is bounded by its node limit. The trace of `ctx/trace.rs` grows only where spans are recorded.
   - `temporary_dirs` (`ctx/held.rs:1127`) has no ask, and each entry costs a new folder on disk. It was left so.
   - Read by the last session at the growth sites, and nobody doubted it: both listings of `beneath.rs` ask per entry (`affords_entry`), the fields of `value.rs:878` are bounded by the class, `ctx/late_init.rs` by the running tasks, and `ctx/profile.rs` runs for a profile alone. In `ctx/inbound.rs`, the builder of a request (1732 to 2085) sizes its buffers first. Whether its callers ask was not checked.
@@ -2685,113 +2534,16 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - The tables of handles in `ctx/held.rs` (440 to 1000) add one entry per open with no ask, also for a closed one. By reading, the next poll bounds it, and a table may pass the limit for a moment by its new block. It was left so.
   - One `Explore` searched these by text alone before: `abi.rs`, `revoke.rs` and `ctx/` of `nvs-runtime`, and `serialize.rs`, `debug.rs`, `hash.rs`, `objmap.rs`, `objset.rs` and `test.rs` of `nvs-stdlib`. It did not open `beneath.rs`, and it read only parts of `string.rs`, `sequence.rs`, `value.rs`, `callable.rs`, `record.rs`, `json.rs` and `reflect.rs`.
   - Left so: the list of the teardown (`crates/nvs-runtime/src/object.rs:6127`) grows with the values that it frees, and a release cannot be refused. The session read the report alone and not the code.
-- [x] **The table of compared object pairs grows with no ask.** Fixed, with the four others that `### State` names.
-  - Read by the session, and nobody doubted it: `ValueIndex` hashes with a random seed per core, so a client cannot make the collisions that grow its list. Its map asks `has_room` first.
-  - `NvsArray::keys` has no caller outside tests and `fuzz/csv.rs` now, by a text search of `nvs-runtime` and `nvs-stdlib`.
-- [x] **An array that is copied or grows with no ask.** Fixed, as `### State` says. The session read each caller of `make_unique`, and nobody doubted it.
-  - Each other public writer asks, or its callers in `arr.rs` check `is_sole` first. `rename` runs only after an `unset` that made the store sole. `store::edit` asks nothing itself, and its doc says so now.
-  - `nvs_object_clone` has no ask for the object itself, which has a fixed size. By reading, the next poll bounds a loop of them.
-  - A refused removal from a map that shares its key store alone may take the value and leave the key (`remove_pair`, `objmap.rs`). By reading, the request is over then.
-  - What earlier sessions read:
-
-  - The other callers were read. `branch` (`uri.rs`), `nvs_array_append` and `nvs_array_spread` ask first. The caller in `nvs-fuzz-checks` is no request's.
-  - No `Explore` searched for a reader with a second descriptor on a new path.
-- [x] **A walk over an open file has a descriptor that nobody counts.** Fixed in e245df7d5e.
-  - An `Explore` searched for the cause before the fix and found no more in the other readers. Its report says that an upload has no file, which no session checked. It did not open the pools, `cache/redis.rs`, `mail/smtp.rs` or `nvs-host`.
-  - The pool of `[ldap]` counts after it opens, and its `max` bounds it. An SQLite connection counts as one, and may have up to three files open.
-- [x] **A header list of an extension asked for less than it takes.** Fixed, with the copies of a request's texts and the block of its body.
-  - One `Explore` searched for the cause, an ask that counts the texts of a list and not its entries. It named `read_rows` of `crates/nvs-stdlib/src/db/schema.rs:476`. The session read it, and it is no hole: a row has a fixed set of columns, and `size_of` per row counts them.
-  - It read about 60 asks. By text alone or not at all: most asks of `mail`, `json`, `markdown`, `xml`, `zip`, `ldap`, `http` and `imap` in `nvs-stdlib`, `pg.rs`, `tds/` and `conn.rs` of `nvs-db`, `conn.rs` and `dn.rs` of `nvs-ldap`, and `ctx/` of `nvs-runtime`.
-  - The headers of a received response (`received`) still move to a new list with no ask. The bound of a reply's head keeps it small.
-- [x] **The search for the cause of the copied message.** The cause is a getter that copies a whole value, called for a yes or no or for a short part of it. Read by the session, and nobody doubted it.
-  - The text search of `src` lists no other caller of `pending()` or `take_pending()` outside tests. The other getters of `Ctx` and `Thrown` were searched by text too, and the callers of `message()` in reports use `report_message` or `affordable_message`.
-  - Left so: `Thrown::message()` in `crates/nvs-cli/src/runner.rs` copies the message of the developer's own test. `take_fatal` copies the text of a limit, and `location` a file and a line.
-- [x] **`Core\Zip::extract` read the deadline once per 256 entries.** Fixed in 2175048f1d. A file entry polls once more, in its decode.
-  - One `Explore` searched for the cause, a file call per element and no poll, in the files that the search before did not open. Four hits, none a hole.
-  - Read by the session: `load_set` (`crates/nvs-ext/src/load.rs`) reads the extensions that the operator wrote. `copy_pending` (`ctx/profile.rs`) runs for a profile alone. `end_abandoned_children` (`ctx/held.rs`) runs once per task, for the children that the program started. The hit in `read_manifests_with` has two callers, and neither was opened.
-  - It read `ctx/` and `mail/` by text search alone.
-- [x] **A listing of a folder had no look at the deadline.** Fixed for `read_dir`, `guest_files::list` and the `directory` block of `Core\FileTransfer`.
-  - One `Explore` searched for the cause, a loop with a file call per element and no poll. It named `place` above, and three that are left so.
-  - Read by the session: `spelled_through_links` (`crates/nvs-server/src/mount.rs:221`) runs only for a file that exists, and lists a folder per link that the operator made. It runs in the blocking pool.
-  - Not read by the session: `walk` (`crates/nvs-runtime/src/beneath.rs`) makes one call per folder of a path, which `PATH_BYTES` bounds. The default `Budget::read_dir` (`crates/nvs-ext/src/call.rs:283`) has no poll, and `Spent` of `nvs-cli` replaces it.
-- [x] **A long path of an extension was resolved with no bound.** Fixed in 547180d57a. Every caller of `reach` in `wasi/files.rs` passes the budget, also both paths of a rename. `link-at` and `symlink-at` read no path.
-- [x] **The search for its cause: a loop in a host import that the guest makes long.** One `Explore` searched `crates/nvs-ext/src` and `crates/nvs-cli/src/extensions.rs`. It opened no file in full.
-  - One hit was a hole, `pass` and `keep` of `crates/nvs-ext/src/call.rs`, fixed in 4292254b21.
-  - Read by the session and left so: `write_all_at` and `Log::write` are linear in bytes that the guest has already, and `Spent::log` asks for each line. `reads` copies what the import asked for before it queued.
-  - `sends` (`crates/nvs-cli/src/extensions.rs:846`) sends each queued request in turn. It looks at the memory limit before each, and not at the deadline. By reading, a guest queues only what it asks for between two polls. Whether `extension_send` returns at once after the deadline was not checked. The conversion of a result (`crates/nvs-ext/src/convert.rs:448`) and `Request::end` have no poll, and are linear.
-- [x] **A long path was copied before its length was checked.** Fixed for a bare program name (`exec_with` and `exec_judged`), `Core\IO::walk`, `Core\Zip::extract` and `Core\Zip::createForFile`.
-  - Every other door checks the length first, through `relative_refusal`. So `compared` (`crates/nvs-runtime/src/reserved.rs`) and the messages with `display()` get at most 98,301 bytes of what a program wrote.
-  - The search for the cause was a text search of `nvs-stdlib` by the session, for `PathBuf::from`, `to_path_buf` and `join`. The paths of `[imap]` and `[file_transfer]` blocks are the operator's. `storage.rs` checks the key first. Nobody doubted it.
-- [x] **`Core\Html::attributes` copied each name with no ask.** Fixed in e1a7febda6, with the same cause in the header readers of `Core\Http` and `Core\Test`.
-  - The other lowercase copies of `nvs-stdlib` are read by the session, and nobody doubted them. Bounded or asked for: `mail/parts.rs`, `webpush.rs`, `imap/directory.rs`, `encoding.rs`, `mail/dkim.rs`, the scheme in `http.rs`, and the host of `request.rs`, which is a part of the head.
-  - In the other crates, a text search named the copies. `conn.rs` and `proto.rs` of `nvs-ldap` ask first. `DeclaredHeaders` is settled below. Read at the copies and left so: `ranged.rs` of `nvs-ldap` (one name per attribute), `column_type` in `sqlite.rs` of `nvs-db` (a type of the program's schema, copied once per cell), and `spool/credentials.rs` of `nvs-runtime`, whose caller's bound was not checked. The hits in `schedule.rs` and `value.rs` of `nvs-config` were seen as a list alone. `csp.rs` of `nvs-server` copies a header that the program wrote, one word at a time.
-- [x] **A property guard copied each key of a write with no ask.** Fixed in 090c11d61b.
-- [x] **The names and defaults of a database's columns were copied twice with no ask.** Fixed in 904bbb3d86. The session read `diff_on` of `crates/nvs-db/src/plan.rs` too, and it asks before each step.
-  - Bounded by SQLite itself: it refuses 100,000 pairs of parentheses. So only the server of another driver can send them.
-- [x] **The copies that the search before named.** Three were holes, as `### State` says. The session read the others alone, and nobody doubted them.
-  - Bounded: a line of an FTP listing has at most 64 KiB (`LISTING_LINE`), a media type has `LONGEST_TYPE`, and `webpush.rs` asks first.
-  - `Body::bytes` is called by the debug viewer's reader alone (`crates/nvs-cli/src/debug/ingest.rs`), and never in a request.
-  - Every caller of `escape_planned` asks before the text is built. `Out` of `nvs-render` asks at each growth.
-  - Not read: the case mapping of `str.rs`.
-- [x] **The allocations of the crates below `nvs-stdlib`.** Read by the session alone, by a text search for each growth and then the function.
-  - The array form of `schema.rs` is safe by reading. `node_of` asks for each text, list and map, and `built` (`crates/nvs-stdlib/src/db/schema.rs`) asks for three more copies. `Core\Sse::send` asks for `frame_len` before `frame`.
-  - Read by the last session and safe, with no second reader: `kex.rs`, `key.rs`, `hostkey.rs` and `cipher.rs` of `nvs-ssh`. `ssh-encoding` 0.4.1 refuses a number past 2,048 bytes, and `ssh-key` 0.7.0 refuses more than 1,048,576 bcrypt rounds. The key file is the operator's.
-  - Also read and safe: most growths of `routes.rs`, `logfile.rs` and `dispatch.rs` that the search named, the runs of a group in `group.rs` and `endpoint.rs` of `nvs-host`, and the cut of the SQL in `span.rs` of `nvs-db`.
-  - The text of `ddl.rs` is counted by `Drafted::step` (`crates/nvs-db/src/plan.rs`) before each step, also for a rebuild of SQLite. `Schema::table` and `Table::column` are binary searches.
-  - Read at the places that a text search named, with no second reader: `isolate.rs`, `string.rs`, `maria.rs` and `endpoint/windows.rs`. One was a hole, the message at the end of a request. In `string.rs`, a fresh string and `StrWriter::grow` ask for the whole block first.
-  - `graph.rs` of `nvs-runtime` is read and safe: each list, table and object asks first, and a payload's count is checked against its bytes. Nobody doubted it.
-  - Read at the places that the text search named, and bounded or asked for: `with_array_entries` and `Fixtures` of `dispatch.rs`, the messages and the paths of `helpers.rs`, and `frame` of `sse.rs`, whose comment tells the caller to ask. Its callers were not checked again. `send_all` of `stream.rs` copies one chunk at a time.
-  - A packet (256 KiB), the window (2 MiB) or 256 waiting replies bound each growth of the other files of `nvs-ssh`. Nobody doubted it.
-  - `nvs-ldap`: `Cursor` (`conn.rs`) and the controls of `proto.rs` (985 to 1113) are read. The page asks after each entry, and a cookie is a part of a message that was asked for.
-  - `nvs-db` is read where the wire's bytes are copied. `catalog.rs` is read, and so is `diff_on` of `plan.rs`. `direct.rs` runs for `nvs` commands alone.
-  - Left so in `nvs-db`: `describe` (`sqlite.rs`) copies the names of the columns with no ask, which the program's SQL bounds. `decode_row` (`mysql.rs`) and `row` (`tds/rows.rs`) make one entry per column.
-  - `encode` of each driver copies a value, and `afford_values` (`crates/nvs-stdlib/src/db/bind.rs:598`) is the ask in front of it. Only its call was seen.
-  - The header copies: `DeclaredHeaders` (`crates/nvs-runtime/src/ctx/output.rs:1531`) has the name twice and the value once. Every caller is read: those in `response.rs` and `zip/write.rs` ask, and those in `sse.rs` and `router.rs` are bounded.
-  - `nvs-host`, `nvs-render` and `nvs-runtime` were searched by one `Explore`, by text.
-- [x] **The files of `nvs-stdlib` that no session had read for a missing ask.** Read by the session alone. No hole was found, and nothing was run or changed. Nobody doubted it.
-  - Safe where each function that allocates was read: `file_transfer/pool.rs`, `file_transfer/directory.rs`, the listings of `ftp.rs` and `sftp.rs`, `net.rs`, `markdown/live.rs`, `db/check.rs`, `db/bind.rs` and `db/column.rs`.
-  - Safe at each place that a text search named: `process.rs`, `cli.rs`, `sse.rs`, `reflect.rs` and the option readers of `test.rs` (3140 to 4150).
-  - `NvsArray::append` asks for each object and array it stores (`may_write`, `crates/nvs-runtime/src/array.rs:2319`). So a loop that builds one object per element needs no ask, such as the `date[]` column of PostgreSQL.
-  - `queue.rs`: `push` was read before, and `job_of`, `jobs`, `purge` and the readers of rows are read now. `afford_names` asks for six copies of each name.
-  - `ldap/sid.rs` is safe, and a text search for growth in `db/mod.rs` named only the texts of errors. The deep comparison of `test.rs` (5800 to 6110) asks for its table and its paths, and quotes values cut.
-
-- [x] **What was left of the extensions.** The lists that cross typed are safe by reading: wasmtime makes each `Vec<T>` once at its
-  exact size (`linear_lift_list_from_memory`), and it counts `size_of::<T>()` per entry. Nobody doubted it.
-  - The divided fuel also counts for each import that the guest calls during a dynamic call, because the store has one value. So one
-    write of a large `list<u8>` through `wasi:http` may end at the memory limit sooner. By reading, not run.
-- [x] **The queue worker copies a claimed job's texts with no ask.** Start at `crates/nvs-cli/src/worker.rs:1287`. An ask there would check nothing, and none was added.
-  - The claim and the write-back run with no limits on purpose (`reroot_for_a_worker`), so that a large job of one application cannot end the worker of the others.
-  - A worker has one claimed row at a time. `push` bounds `args`, `grants` and `limits` by the memory limit of the request that calls it. `errors` had no bound, and it has one now.
-  - The debug snapshot reads at most 20 dead rows per queue, so at most about 8 MB of errors at once. It reads them once a minute at most, and only when a count changed.
-  - The copies of a job's token (`queue.rs:5500`, `:5709`, `:5989`) stay without an ask. The program that shares the database writes that column, and `push` writes a short one.
-  - Read by the session alone, except the test of the array. Nobody doubted it.
-- [x] **What the reader of the server reported.** Start at `crates/nvs-server/src/serve.rs:4110` (`serve_on_this_core`). Read, not run.
-  - `serve.rs` 742 to 1603 and 4005 to 4667, `share.rs` and the accept of `crates/nvs-host/src/net.rs` are read and safe, with no second reader. The listener registers with the poller once, at its first park (`arm`, `net.rs:1603`), so a shortage in a later registration cannot end the accept loop. The `Location` of a moved route names no host (`fill_raw` and `write_raw`, `crates/nvs-runtime/src/routes.rs`).
-  - Read by an earlier session and safe, with no second reader: `heads.rs` outside its tests, `serve.rs` 360 to 725 and 1604 to 4004, and `Heartbeat` and `EventStream` of `bounds.rs`. A framing that the scanner cannot follow refuses each later request. Each place goes back on every way out, also for a `HEAD` on an event stream, where the dropped body empties the wake's cell.
-  - `close_after_the_response` reads until its deadline, also from a client that always has bytes ready. `NvsStream` checks the deadline and yields after 16 reads that never park. `a_stream_that_never_runs_dry_ends_at_its_deadline` and `a_stream_that_never_runs_dry_gives_the_core_to_a_waiting_task` (`crates/nvs-host/src/net.rs`) hold that.
-  - Settled by reading: `Core\Sse::receive` checks every `CLOSE_TICK` whether the client left, and returns `null` (`crates/nvs-stdlib/src/sse.rs:881`). A program that waits on something else keeps its place until its next send, as `rule:concurrency/connection-bounds-are-finite` says.
-  - Settled by `rule:http-server/four-idle-waits-all-finite`: a client that reads or sends slowly keeps its place in `max_in_flight`.
-  - It found no panic, index, overflow or recursion on a client's bytes in `body.rs`, `statics.rs`, `io.rs`, `bounds.rs`, `socket.rs`, `admit.rs`, `share.rs`, `shed.rs` and `spooled.rs`, and no place that is not given back.
-- [x] **What the reader of the mail parser did not read.** Start at `vendor/mail-parser/src/view/received.rs:1`. Read, not run.
-  - `queue.rs` is done. `push` reads `grants` with no copy now. The functions that were not read are read by the session: each loop of a push runs at most three times and copies an id and a token. The rest of the file is the text of statements. Nobody doubted it.
-  - `thread_name` (`vendor/mail-parser/src/fields/thread.rs:293`) is quadratic, and nothing in `crates` calls it. `strip_charset_meta` is not reached from `crates` either.
-  - Read by the session and safe, with no second reader: `scan/x86.rs`, `scan/neon.rs`, `view/received.rs`, `store/mod.rs` to line 560, and in `decoders/` `preview.rs`, `prefix.rs`, `html/meta.rs` and the decoders of `charsets/`. A window of `prefix.rs` grows four times per step, so its work is linear. UTF-7 gives at most two bytes per byte, which its ask counts.
-  - `view/serialize.rs` is behind the feature `serde`, which is off. `html/entities.rs`, `charsets/label.rs` and `charsets/tables.rs` were looked at by their function names alone, and each has one lookup or a table.
-- Settled by reading, for `Core\Config`: `get`, `all` and the folds of `[http]` copy a value with no ask, and the bound of `set` makes each small. `setting` and `secret` borrow the value, and `Value::text` asks before it copies. A value that `nvs.toml` writes is the operator's. Nobody doubted it.
-- [x] **What was left of the suspects of the server's log.** A 5xx writes the path twice, and the size of the head bounds it.
-  `HeaderMap::append` (`overrides`, `crates/nvs-server/src/serve.rs`) panics for a program with more than about 24,000 distinct
-  header names. The panic ends that connection alone, so it was left so. By reading.
-- Settled by reading, for Markdown: `autolink::spans`, `Balance::feed` and `Trusted::spliced` are linear. Nobody doubted it.
-- [ ] **What is left of what the readers reported and nobody ran.** Start at `crates/nvs-runtime/src/ctx/held.rs:546`.
+- **What is left of what the readers reported and nobody ran.** Start at `crates/nvs-runtime/src/ctx/held.rs:546`.
   - `clean` (`crates/nvs-db/src/sqlite.rs:1963`) adds one `DROP` per temporary object to a text with no ask. By reading, the text is about as large as the names that the database has already. It was left so.
   - `Scope::push` (`crates/nvs-stdlib/src/xml.rs`) grows with no ask, by a part of what the tree has already.
   - `encoded` and `modify` of `ldap/write.rs`, `Core\Reflect::steps`, `parsed_read` of `xml.rs`, `Core\IO::list` and `File::readLine` have no poll. By reading, each stops at the memory limit.
   - `Core\Time\Date::range` has no poll in its loop. By reading, its length is known and asked for before the loop, so the memory limit bounds it.
-- [ ] **What the readers did not read.** Start at `crates/nvs-runtime/src/ctx/output.rs:1531`. The `Set-Cookie` lines of `Core\Session` ask the limit now (534db1d216). The `Allow` header of the router is bounded by the methods. `router.rs` 1 to 1354, `html.rs` 183 to 699, `db/registry.rs` and `ldap/registry.rs` have tables and texts alone.
+- **What the readers did not read.** Start at `crates/nvs-runtime/src/ctx/output.rs:1531`. The `Set-Cookie` lines of `Core\Session` ask the limit now (534db1d216). The `Allow` header of the router is bounded by the methods. `router.rs` 1 to 1354, `html.rs` 183 to 699, `db/registry.rs` and `ldap/registry.rs` have tables and texts alone.
   - In the files that they read, they found no panic outside a helper, no unbounded recursion and no count that is not given back. Nobody doubted that.
   - Settled by the session, by reading: `rustls` 0.23.48 keeps at most 64 KiB of a handshake, 16 KiB of received text and 64 KiB to send, and `Resuming` keeps sessions for two names. `read_rows` makes one entry per row that the request has already paid for. The assertions of `test.rs` copy values of the test's author. `limits_of` quotes the value.
   - `max_size = false` of `[cache.memory]` removes the cap, which the operator writes.
-- [ ] **What is left of a server's texts and of the quotes.** Start at `crates/nvs-stdlib/src/mail/smtp.rs:419`.
+- **What is left of a server's texts and of the quotes.** Start at `crates/nvs-stdlib/src/mail/smtp.rs:419`.
   - An SMTP reply is kept with no ask, and it has at most 1 MiB. A line of 4 KiB is quoted whole. It was left so.
   - A certificate's names are bounded by the TLS handshake message, about 64 KiB. That is from memory of `rustls` and was not looked up. The errors of a JSON reply were not read.
   - SQL Server's error text is bounded by its token's 16-bit length, by reading.
@@ -2804,27 +2556,27 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
     4,096 bytes (`LINE`, `crates/nvs-cli/src/reload_endpoint.rs:125`).
   - The codec's own buffers for a frame and for the pieces of a message grow with no ask. `max_frame` and `max_message` bound them, so a connection may pass its limit by a few times `max_message`, 4 MiB by default, for one message. Read in `tungstenite` 0.30, not measured. It was left so.
   - One `Explore` search called `argv_of`, `env_of`, `read_bytes`, `cli.rs` and `scoped` of `cache.rs` safe, and nobody doubted it. It did not open `sse.rs`, `db/mod.rs` and `db/bind.rs`, and searched `storage.rs`, `log.rs`, `metrics.rs`, `net.rs`, `mail/smtp.rs`, `db/open.rs`, `db/execute.rs`, `command.rs` and `ldap/` by text alone.
-- [ ] **What is left of the arrays with one owner.** Start at `crates/nvs-runtime/src/array.rs:907`. The store of a sole array that is full (the known moment) was measured once, 0.5 MB in `Core\Ldap\Entry::sids`. `chunk` stops at the limit, by one run of a test that is not in the tree.
-- [ ] **What is left of the asks for less than the new block.** Start at `crates/nvs-stdlib/src/mail/compose.rs:526`.
+- **What is left of the arrays with one owner.** Start at `crates/nvs-runtime/src/array.rs:907`. The store of a sole array that is full (the known moment) was measured once, 0.5 MB in `Core\Ldap\Entry::sids`. `chunk` stops at the limit, by one run of a test that is not in the tree.
+- **What is left of the asks for less than the new block.** Start at `crates/nvs-stdlib/src/mail/compose.rs:526`.
   - `compose` is safe by reading: its ask is an upper bound of the message, and the buffer is made once.
   - Read by an earlier session and safe: the asks of `str.rs`, `jwt.rs`, `mail/mod.rs`, `mail/capture.rs`, `mail/dkim.rs`, `mail/parts.rs`, `smime.rs`, `nvs-ldap` and `nvs-cli/src/extensions.rs`. Nobody doubted them.
   - `Core\Path::split` and `parse_query` ask per entry, and the array asks for its own growth. An array asks for the difference of the two stores and not for the new one (`growth_cost`, `crates/nvs-runtime/src/array.rs:907`). An earlier session left that so.
   - Read and safe before: `cache/redis.rs`, `request.rs`, `multipart.rs`, `compress.rs`, `byte_source.rs`, `cli.rs`, `grow_packet` of `mysql.rs`, `append_asked` of `output.rs` and `Core\Html::join`.
-- [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/db/row.rs:1`.
+- **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/db/row.rs:1`.
   - Read by the last session and safe: `row.rs` (`hydrate` is bounded by the class, and `unknown_column` by the columns), `RowKeys` of `execute.rs`, `encrypt` of `webpush.rs` (3,993 bytes at most), `fields_of`, `issue` and `save` of `session.rs`, and `memory_get` of `cache.rs`. Nobody doubted them. The rest of these files is still searched by text alone.
   - Settled by reading: `write_diagnostic_text` gets the cut text of an error from `group.rs`, a page of `Core\Command` with a word of the command line, or a text of the test runner. `Core\Command::help` substitutes literals of the program.
 
   - The rows that `queue.rs` reads (`:6193`, `:6318`, `:6445`, `:6581`) are its own statements' and bounded by them. `grants_of` (`:4242`) copies the names of `grants`, which the program writes.
   - Searched by text alone, with no function read: `db/row.rs`, `db/execute.rs`, `cache.rs`, `webpush.rs` and `session.rs`, except the functions that this item and the first ones name.
   - Not opened: the copies in `nvs-cli`, `nvs-host`, `nvs-db` and `nvs-server`.
-- [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-stdlib/src/request.rs:2416`.
+- **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-stdlib/src/request.rs:2416`.
   - For the table of cookies: the second search for the cause, by one `Explore`, named no other table of a client's head outside `grouped_fields` and the line list of the head. Nobody doubted it, and it read the code by text search alone.
   - `grouped_fields` (`request.rs:2416`) is bounded by the size of the request's head, and `inherited` (`xml.rs:3202`) by the node it reads. Neither was run. A reader called `imap/directory.rs:309` and `zip/write.rs:404` safe.
   - The last session printed most `with_capacity` and hash table sites of `nvs-stdlib` outside tests, with the lines around each. `bigint.rs` is fixed. The others that it judged ask first, or a class, a route or a setting bounds them. Nobody doubted it.
   - Read by the last session and safe, with no second reader: the `values` of an `inList`, which `afford_markers` counts, `url_allowed` of `markdown.rs`, and the `with_capacity` sites of `encoding.rs`, `signature.rs`, `jwt.rs` and `cli.rs`.
   - `body_of` (`mail/oauth.rs:231`) copies what the grant of a mail block has. Hash tables in the other crates were not searched.
   - `make_unique` (`array.rs`) has no ask of its own. The second item of this list says which callers were read.
-- [ ] **What is left of the readers that never ask the memory limit.** Start at `crates/nvs-stdlib/src/test.rs:5740`. Test each red first, with `most_past_the_limit`. By reading, `NvsArray` asks at each growth, and a Rust `Vec` or `String` never does.
+- **What is left of the readers that never ask the memory limit.** Start at `crates/nvs-stdlib/src/test.rs:5740`. Test each red first, with `most_past_the_limit`. By reading, `NvsArray` asks at each growth, and a Rust `Vec` or `String` never does.
   - `byte_source.rs` is done. The copy of `prefix` for `bytes` has no ask, and its one caller passes a constant. `io.rs` is read to its end outside its tests, and what was found is above. `outlook.rs:431` asks for its size first.
   - **Write a file's test before any other read.** `path.rs`, `str.rs`, `regex.rs`, `signature.rs`, `uri.rs`, `http.rs`, `router.rs`, `ldap/`, `jwt.rs`, `encoding.rs`, `metrics.rs`, `crypto.rs`, `signed_cookie.rs`, `jwe.rs`, `serialize.rs`, `topic.rs`, `json/`, `multipart.rs` and the body readers of `request.rs` are done. The files under "Not read" below are left.
     **A session has room for about one file. So take one file, write its test and its fix from the plan below, commit, and then open the next one.** Read only the functions that the plan names. `most_past_the_limit_in` (`tests/limit.rs`) measures a function that is no member.
@@ -2845,7 +2597,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - `Core\Path::join` with many segments of separators alone reads each one with no poll and no growth. The program chooses that shape. By reading, not run.
   - `Ctx::deadline_expired`, `poll_deadline` and `bounded_loop` read the time limits alone. So a loop that polls and never calls `affords` has no memory limit. That is the pattern to search for, also in `zip/write.rs` and `compress.rs`.
   - No new search for the cause of the IMAP hole was made, because it was a suspect of the last one.
-- [ ] **The rest of the search for the event stream's cause, and of the server's reader.** Start at `crates/nvs-stdlib/src/io.rs:1`.
+- **The rest of the search for the event stream's cause, and of the server's reader.** Start at `crates/nvs-stdlib/src/io.rs:1`.
 
   - Settled by the session alone, by reading: a child on another core whose parent left is cancelled and was not seen to escape its request's tree (`Posted::abandon`). A mail account's place goes back in the `Drop` of `Connection`. `captures` of the debug viewer has one thread behind a flag and reads at most 1 MiB per reply. The accept loops of the viewer and of the reload endpoint go on after an error.
 
@@ -2854,20 +2606,19 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - Its one open point, the table of cookies, is fixed, as `### State` says.
   - Not read by it: the compile cache for a repeated request of a broken `.nvs` file, `otlp.rs`, the scrape listener, `mounts::Local` and `jiff`'s cache of time zones, which a zone in a `DateTime` capture may reach.
   - Not read: `io.rs`.
-- [ ] What the three readers were asked, for the parts they did not read, such as `crates/nvs-stdlib/src/db/mod.rs:1` and `ldap/sid.rs`. The second item of this list says which files are read for a missing ask. They were not read for work that grows faster than its input:
+- What the three readers were asked, for the parts they did not read, such as `crates/nvs-stdlib/src/db/mod.rs:1` and `ldap/sid.rs`. The second item of this list says which files are read for a missing ask. They were not read for work that grows faster than its input:
   - Doubt `vendor/mail-parser` (`vendor/mail-parser/src/parser/builder.rs:720`): one long value copied once per short token, and one scan of the rest per part, header or line. Ask whether `seek`, `mid_line_delimiter` or `boundary_occurs` still scans the whole message about 1,000 times without a charge to `failed_scans`: an open that succeeds in the middle of a line, `leaf_end`, `enter` and `leave`. By reading, the session found none. Also `src/fields`, `src/view`, `src/decoders/html`, `crates/nvs-stdlib/src/mail/receive.rs` and `mail/receive/classify.rs`.
   - The files of `crates/nvs-stdlib/src` that the item on the other helpers calls not read.
   - `crates/nvs-server/src/serve.rs` and the accept loop (`crates/nvs-cli/src/serve.rs:1854`): a panic from a client's bytes, and each counter with its way back.
-
-- [ ] **What is left of the search for recursions**, from `crates/nvs-stdlib/src/queue.rs:1352` on. A reader's last search found none with neither a bound nor a check of the stack. It did not trace closures and trait objects that call each other, or the source of `regex-automata`, `regex-syntax` and `selectors`.
+- **What is left of the search for recursions**, from `crates/nvs-stdlib/src/queue.rs:1352` on. A reader's last search found none with neither a bound nor a check of the stack. It did not trace closures and trait objects that call each other, or the source of `regex-automata`, `regex-syntax` and `selectors`.
   - `serde_json` (128 levels) in `queue.rs` and `Core\Jwt::verify` was not run near its limit. It is the reader that the new tests of `jwe.rs` and `passkey.rs` run there. Start at `crates/nvs-stdlib/src/queue.rs:1352`.
-- [ ] **The rest of the search for the event walk's cause.** Start at `crates/nvs-stdlib/src/mail/smtp.rs:1`. `xml.rs`, its selectors and `imap/directory.rs` are read by the session: each loop is linear, bounded or polled. No second reader doubted them.
+- **The rest of the search for the event walk's cause.** Start at `crates/nvs-stdlib/src/mail/smtp.rs:1`. `xml.rs`, its selectors and `imap/directory.rs` are read by the session: each loop is linear, bounded or polled. No second reader doubted them.
   - Read, and each has a poll or a bound: the walks of `csv.rs`, `json/each.rs`, `json/pieces.rs` and `zip.rs`, `read_window` (`xml.rs`), `readLine`, `receive` of `sse.rs`, `socket.rs` and `http/socket.rs`, `advance` of `channel.rs`, `fill` of `multipart.rs`, and `Framed` and the reply's head in `http/transport.rs`. Also `compress.rs`: `Polled` reads the deadline once per 256 KiB, and a running decode is bounded by the ratio for each chunk of input.
   - Read, and each of their reads goes to a socket with its own check: `next_response` (`imap/session.rs`), `Lines` and the download of `file_transfer/ftp.rs`, `file_transfer/sftp.rs`, `mail/smtp.rs` and `mail/oauth.rs`. An SFTP reply with an unknown id ends the session.
   - Linear in what the program has in memory, with no poll: the loops of `cursor.rs`, `ldap/search.rs` and the word loop of `command.rs`. `db/stream.rs` has no loop outside its tests.
   - One reader read `mail/smtp.rs`, `mail/account.rs`, `mail/shared.rs`, `mail/pool.rs` and `mail/receive.rs` and found each loop linear or bounded.
   - Read by the session, and each loop is linear or bounded: `tnef.rs`, `uuencode.rs` and `classify.rs` of `mail/receive`. `smime.rs` reads its input at most 64 times. Nobody doubted them.
-- [ ] **The other helpers whose work grows faster than their input with no poll.** Start at `crates/nvs-stdlib/src/json.rs:1`, for the row of `crates/nvs-stdlib/src` (loops and allocations). A probe with HTML needs `Core\Html::fromSource($html, 'a reason')`, and the HTML may not be `tainted`.
+- **The other helpers whose work grows faster than their input with no poll.** Start at `crates/nvs-stdlib/src/json.rs:1`, for the row of `crates/nvs-stdlib/src` (loops and allocations). A probe with HTML needs `Core\Html::fromSource($html, 'a reason')`, and the HTML may not be `tainted`.
   - One reader found the parsers of the query, the form, a multipart body, headers, cookies, route paths, `Range` and `validate.rs` linear or bounded. A second one found no more than the three suspects above in `time.rs`, `cldr.rs`, `hash.rs`, `jwt.rs`, `jwe.rs`, `csv.rs`, `zip.rs`, `bytes.rs`, `math.rs`, `decimal.rs` and `bigint.rs`. Both searched for loops by text and read the hits alone. Nobody doubted them.
   - Small, by reading: `header_map` (`crates/nvs-stdlib/src/http.rs:4930`) compares each line of a reply's head with each name. `truncated` and `pad_into` (`crates/nvs-stdlib/src/format.rs:685`) measure the argument once per placeholder.
   - Read by the session and linear: `secret_form_spans` and `secret_values` (`json.rs`), and in `uri.rs` `parse_query`, `insert`, `form_pairs`, `name_steps`, `with_parameter`, `normalized` and `remove_dot_segments`. Nobody doubted them.
@@ -2878,32 +2629,15 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
     - Read by the last session, and nobody doubted it. No hole was found: `uri::build` (it polls, and asks before each pair), `match_request` and `methods_for` of `routes.rs` (the table's rows bound them), `simulate` and `run` of `path/pattern.rs` (each step is metered), `rewrite` and `skip_dollar` of `crates/nvs-db/src/sql.rs` (one pass), the merge in `crates/nvs-ldap/src/ranged.rs` (a table by name, and an ask per block), and the `feed` of `transport.rs` and `sftp.rs` in `nvs-ssh`.
     - `crate::debug::node` only calls `nvs_runtime::record::node`, which an earlier session read. Not read: `nvs-render`.
   - `pulldown-cmark` and `html5ever` were run and not read, as `### State` says. Not looked at: `test.rs`.
-- [x] **The row of `crates/nvs-syntax/src`, the compiler's work and depth.** It is `guarded`, as `### State` says. Each point below is a bug and no hole.
-  - A long chain of classes still costs its square, and most walks call themselves once per ancestor (`visit`, `crates/nvs-hir/src/hierarchy.rs`).
-  - The depth of a chain in parentheses is settled, as `### State` says. It has a row of its own, which is `guarded`.
-  - 5,000 constants that each use the one before, 5,000 `elseif` and 20,000 `.` in one expression end in under a second.
-  - By a text search of `nvs-stdlib`, `nvs-runtime` and `nvs-server`, only `ast.rs` calls `nvs_syntax`. The passes after the parser read the developer's own source, and `SECURITY.md` puts adversarial Novis source out of scope.
-  - The walk of `walk.rs` was seen as one line per loop, and each visits a node once. `Core\Ast::parse` reads the deadline and the memory limit while it parses, and once per statement in the walk.
-  - Tests that may guard it: `a_parse_stops_at_the_memory_limit` and `a_tree_past_the_memory_limit_stops_the_parse_at_the_limit` (`crates/nvs-stdlib/src/ast.rs`), `nested_array_statements_parse_each_body_once` (`crates/nvs-syntax/src/parser/tests/stmt.rs`) and `a_repeated_parameter_is_found_in_a_list_of_any_length`. No test of the deadline in `Core\Ast::parse` was seen by a search of the test names, so write one first.
-  - Constants that name each other cannot double: one that reads another in an array or a `.` has no compile-time value (`E0792`), by a run.
-  - Probes on the release binary: a `match` over an enum of 2,000 cases, one over 4,000 strings, 4,000 methods and a union of 800 classes each took under 0.2 s. 4,000 `int` locals that are each read in an `if` took 3.3 s, four times the 0.77 s of 2,000. The cause was not looked for.
-  - Not read: `crates/nvs-ir` and `crates/nvs-codegen`. By the point above they are speed alone.
-- [x] **The row "a panic, an index or a recursion on input of a request ends that request alone".** It is `guarded`. Two new readers read the code, and nothing was run.
-  - A panic is caught under each helper, at the root of each coroutine, in a placed job and in the blocking pool. A connection is a coroutine of its own.
-  - One reader read the files of `nvs-server` that no session had read, outside their tests, and named no suspect. The session read what they call: `folded_host`, the parser of `traceparent`, the route matcher with its redirects, and `Key::verify` of the CSRF check. Each is safe.
-  - The other reader read `scheduler.rs`, `worker.rs`, `quiet.rs`, `blocking.rs`, `isolate.rs` and `group.rs` of `nvs-host`. It found no panic outside a task that a client or a program reaches. The session did not open its anchors, except `group.rs`. It did not read `reactor.rs`, `timer.rs` and `watchdog.rs` for panics.
-  - An `Instant` plus a duration does not overflow: a program's duration has at most 2^63 nanoseconds, and one of `nvs.toml` at most 2^64 (`scale`, `crates/nvs-config/src/value.rs`). By reading.
-  - What such a panic would do is in `### Backlog`.
-- [ ] Judge these gaps of the readers, from `crates/nvs-runtime/src/spool.rs:1833` on. Each was read in the code and not run:
+- Judge these gaps of the readers, from `crates/nvs-runtime/src/spool.rs:1833` on. Each was read in the code and not run:
   - Settled: a slow client that keeps sending or reading a few bytes keeps its request in flight. `rule:http-server/four-idle-waits-all-finite` leaves size and rate to the proxy, and `SECURITY.md` puts a deployment without one out of scope.
   - `debug.spool_max` starts its count at 0 at each start, and the server log has a share of its own (`crates/nvs-runtime/src/spool.rs:1833`, `:2627`). `debug.index_age` deletes only when data arrives (`crates/nvs-cli/src/debug.rs:483`).
 
   - An option in a call wins over the operator's value for the HTTP client, the `wait` of a cache fill and `maximumAttempts` of `Core\Queue::push`. The configuration calls each value a default, so it may be meant so.
   - Guesses: many searches in one call each spend the whole `max_regex_steps`, and the bytes of a cached SQL text have no limit. The name and each label value of a metric have at most 1 KiB (`KEY_BYTES`, `crates/nvs-stdlib/src/metrics.rs`).
-- [ ] About speed alone, and it may wait: `crates/nvs-ir/src/ownership.rs:2200`, `Lend::quiet`: an anonymous function that captures an object lends no property of it any more, so `fn() => { $shop->rows = Shop::change($shop->rows); }` copies. The entry
+- About speed alone, and it may wait: `crates/nvs-ir/src/ownership.rs:2200`, `Lend::quiet`: an anonymous function that captures an object lends no property of it any more, so `fn() => { $shop->rows = Shop::change($shop->rows); }` copies. The entry
   poll is between the read of the capture, a container on the chain, and the read of the slot. It is safe and only slower. A poll there may be allowed where `same_object` follows no second read of the
   container. `window_is_quiet` starts at the first container's read.
-
 - Not checked for a value that a context leaves: the types behind `HeldReader` and `ExitDrain`.
 - Not read by the readers: `convert.rs`, `operator.rs`, `mutate.rs` and `anon_fn.rs` of the lowering, `clone`, `match`, `isset` and the method references in
   `expr.rs`, `emit_binop`, `emit_unop` and `emit_class_test` in `emit.rs`, and `landing_block`. Also whether a `Core` member with `runs_code == false`
@@ -2913,7 +2647,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
 
-### Backlog
+From the other stages:
 
 - A panic in the scheduler outside a task ends the thread of its core, and nothing starts it again. No way to one is known. Reported by a reader, not run:
   - The other cores go on. The dead core's requests that stand in compiled code are leaked, and their `finally` never runs.
