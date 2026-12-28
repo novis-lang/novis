@@ -740,6 +740,33 @@ fn the_assembled_page_stops_at_the_memory_limit() {
     );
 }
 
+slot_fn!(notes_the_limit, |_ctx| {
+    ORDER.with(|order| order.borrow_mut().push("limit"));
+    Ok(Value::null())
+});
+
+/// `rule:errors/on-limit`: a page that the pass refuses runs the program's limit
+/// handler once, because no poll of the program follows.
+#[test]
+#[cfg_attr(miri, ignore = "it copies many megabytes")]
+fn a_page_past_the_memory_limit_runs_the_limit_handler_once() {
+    let mut ctx = Ctx::new(OutputSink::Body(Vec::new()));
+    ctx.set_core_classes(nvs_stdlib::core_class_desc);
+    ctx.set_limit_handler(callable_of(notes_the_limit));
+    let slot = later(&mut ctx, callable_of(echoes_comments), None, None, None);
+    let marker = text(slot);
+    ctx.set_memory_limit(7 << 20);
+    ctx.write_output(&marker).expect("a buffer");
+    for _ in 0..3 {
+        ctx.write_output(&LARGE).expect("a buffer");
+    }
+    assert!(ctx.memory_breach().is_none(), "the program fits");
+    nvs_runtime::later::run_later(&mut ctx);
+    assert!(ctx.stopped_at_its_end(), "the page does not fit");
+    assert!(ctx.take_fatal().is_some());
+    assert_eq!(ORDER.with(|order| order.borrow().clone()), ["limit"]);
+}
+
 /// A registration is one entry of a list that doubles. A refused one gives its
 /// callable back, and the parts before it keep their numbers.
 #[test]

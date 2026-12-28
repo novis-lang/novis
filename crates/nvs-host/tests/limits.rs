@@ -1322,6 +1322,60 @@ fn a_childs_last_echo_that_the_memory_limit_refuses_is_a_failure() {
     assert!(failure.limit.is_some(), "and the limit: {failure:?}");
 }
 
+/// How many times the uncaught-error handler of the case below ran.
+static UNCAUGHT: AtomicUsize = AtomicUsize::new(0);
+
+/// `counts_its_entry` with a count of its own, so no other case moves it.
+#[expect(
+    unsafe_code,
+    reason = "`call_callable` passes one live value this callee owes a release, and the address \
+              of a live `Value` for the result"
+)]
+unsafe extern "C" fn counts_an_uncaught(
+    _ctx: *mut Ctx,
+    args: *const Value,
+    out: *mut Value,
+) -> i32 {
+    UNCAUGHT.fetch_add(1, Ordering::SeqCst);
+    unsafe {
+        drop(OwnedValue::from_raw(*args));
+        *out = Value::null();
+    }
+    nvs_runtime::OK
+}
+
+/// `rule:errors/on-uncaught-throw`: the handler runs for an uncaught error of an isolate and not
+/// for a `FATAL`, whether the program recorded the status or only the failure.
+#[test]
+fn an_isolates_uncaught_handler_runs_for_a_throw_and_never_for_a_fatal() {
+    let ran = |ends: fn(&mut Ctx)| {
+        let before = UNCAUGHT.load(Ordering::SeqCst);
+        let completion = nvs_host::Isolate::new(
+            program(move |child: &mut Ctx, _args: Value| {
+                child.set_uncaught_handler(callable_of(counts_an_uncaught));
+                ends(child);
+                Value::null()
+            }),
+            Value::null(),
+            nvs_host::Output::Capture,
+        )
+        .run(&mut parent_of_isolates())
+        .expect("a null argument has a meaning on the other side");
+        assert!(!completion.ok, "each of them is a failure");
+        UNCAUGHT.load(Ordering::SeqCst) - before
+    };
+
+    assert_eq!(ran(|ctx| ctx.set_pending("the shop is closed")), 1);
+    assert_eq!(ran(|ctx| ctx.set_pending_fatal("a limit")), 0);
+    assert_eq!(
+        ran(|ctx| {
+            ctx.set_pending("a panic");
+            ctx.set_ending(nvs_runtime::FATAL);
+        }),
+        0,
+    );
+}
+
 /// `rule:security/isolate-failure-is-a-value` on the other half of the pair the depth case above
 /// separates itself from: a child stopped by the CPU-time flag also crosses as `ok = false`, and
 /// also leaves the parent running the statement after the await.

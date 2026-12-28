@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Fatal::onLimit"
+      ],
+      "text": "Under `nvs serve`, the function of `Core\\Fatal::onUncaughtThrow` no longer runs when a request stops at a limit. It runs only for an error that no `catch` caught, as documented. The function of `Core\\Fatal::onLimit` now also runs when a page with `Core\\Html::later` parts does not fit in the `memory` limit."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [

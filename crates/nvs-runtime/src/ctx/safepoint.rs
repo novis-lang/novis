@@ -336,7 +336,7 @@ impl Ctx {
             // The fresh tree has written nothing, so this context's zero point
             // goes back too. A connection that kept the count would hand each
             // of its requests less of `[limits] max_output` than the last.
-            let old = std::mem::replace(&mut self.tree, std::sync::Arc::default());
+            let old = std::mem::take(&mut self.tree);
             self.output_base = 0;
             // The running turn is the fresh tree's from here, in the units it
             // was read in, so bytes the old request allocated and the new one

@@ -1646,6 +1646,8 @@ fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) 
             .as_deref()
             .is_some_and(nvs_runtime::is_finish);
     let failed = !cancelled && !finished && isolate_ctx.has_pending();
+    // Read before the failure is taken, which clears it.
+    let fatal = isolate_ctx.has_pending_fatal() || isolate_ctx.ending() == Err(nvs_runtime::FATAL);
     let thrown = failed.then(|| isolate_ctx.take_thrown());
     // The marker, off the context and onto this frame. It is a separate binding
     // from the throw above because every gate below reads that one to mean *this
@@ -1676,7 +1678,13 @@ fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) 
         // handler is not reached from here — a registration is request-local
         // (`Ctx::set_uncaught_handler`), and `rule:security/isolate-shares-nothing`'s failure-is-a-value is
         // how this throw reaches the parent at all.
-        isolate_ctx.run_uncaught_handler(thrown);
+        //
+        // A `FATAL` skips this tier. A limit's own handler ran where the limit
+        // was found, and a panic runs no more of the program's code
+        // (`rule:errors/panics-bypass-user-code`).
+        if !fatal {
+            isolate_ctx.run_uncaught_handler(thrown);
+        }
         escalate_uncaught(isolate_ctx, thrown);
     }
     // `rule:observability/exit-hooks-run-after-the-ladder-before-teardown`'s order, at the isolate root, which is

@@ -295,13 +295,15 @@ pub fn run_later(ctx: &mut Ctx) {
 /// pending where it is.
 ///
 /// The pass runs after the program's last poll and `nvs_host` asks no limit
-/// after it, so each refused ask of this module is read here.
+/// after it, so each refused ask of this module is read here. The program's
+/// limit handler runs first, as it does at a poll (`rule:errors/on-limit`).
 fn over_limit(ctx: &mut Ctx) -> bool {
     let message = match ctx.memory_breach() {
         None => return false,
         Some(crate::Fault::Fatal(message)) => message.into_cow(),
         Some(_) => "the request's memory limit refused a `Core\\Html::later` page".into(),
     };
+    ctx.run_limit_handler(crate::Limit::Memory);
     ctx.set_pending_fatal(message);
     true
 }

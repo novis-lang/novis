@@ -279,6 +279,13 @@ impl Ctx {
         self.pending_fatal = self.pending.is_some();
     }
 
+    /// Whether the failure pending is a `FATAL`, which no handler for uncaught
+    /// errors gets (`rule:errors/on-uncaught-throw`).
+    #[must_use]
+    pub fn has_pending_fatal(&self) -> bool {
+        self.pending_fatal
+    }
+
     /// Takes the pending failure's message where it is a `FATAL`, clearing it,
     /// and leaves a `THROWN` exactly where it is.
     ///
