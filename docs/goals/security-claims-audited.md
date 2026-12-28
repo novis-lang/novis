@@ -2453,13 +2453,6 @@ From the session of the three copies of `nvs-stdlib`:
   - What ran: these three tests by name, clippy over the whole tree, rustfmt and `bun nv security-claims --check`. All are green. No test was shown red with a poll removed.
     Not run: the other tests of `nvs-syntax` and `nvs-stdlib`. None is known to be red.
   - No second reader doubted it. The session read the places where the parser goes back, and each one is undone or kept once.
-
-## Handoff
-
-### State
-
-Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
-
 - **A client that sends without a pause kept its core, in two more ways, and both are fixed.** The search for the cause is done.
   - The check after 16 busy reads (`check_streak`, `crates/nvs-host/src/net.rs`) yielded to the run queue alone, so the reactor was never polled. It goes behind the reactor now, through `yield_behind_readiness`.
   - A connection that reads after its last response runs no published request, so the slice clock asked nobody. The check reads the age of the turn too (`turn_is_old`, `crates/nvs-host/src/slice.rs`). Before, such a client kept the core for up to `LINGER`, two seconds per connection.
@@ -2470,7 +2463,21 @@ Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No deci
 - **The depth of a JWT header is settled** (6426cd78fb). `the_deepest_header_is_read_on_a_small_stack` (`crates/nvs-stdlib/src/jwt.rs`) covers `Core\Jwt::verify` and `verifyIssued`. It is a guard of the row "a panic, an index or a recursion on input of a request ends that request alone". No bug was found, and no shipped code changed.
   - What ran: this test by name, which also ran the one of `jwe.rs` with the same name, clippy over the whole tree, `rustfmt --check` on the file, and `bun nv security-claims --check`. All are green. Not run: the other tests of `nvs-stdlib`.
 - The zone files are settled as no hole, and the module doc of `iso.rs` is corrected. The largest file there that is no zone is `tzdata.zi` with 111,579 bytes on Ubuntu in WSL, so one lookup reads that much at most. No time was measured.
-- The reader of `vendor/mail-parser` was stopped at the hand-off again with no report, so nothing of it is settled.
+
+## Handoff
+
+### State
+
+Stages 1 to 6 are done, and stage 7 is open. No decision is open, and WSL works again.
+
+- **One test is red, and it is the first item of `### Next`:** `every_door_names_the_capability_its_member_declares` (`crates/nvs-stdlib/tests/capability.rs`).
+- **The row of `crates/nvs-stdlib/src` is `guarded`.** `a_file_that_grows_and_never_asks_the_limit_is_on_this_list` (`crates/nvs-stdlib/tests/allocation_policy.rs`) names 33 files that grow memory and never ask the limit, each with its bound.
+  - The session read the growth sites of these files, and most of `command.rs`, `instance.rs` and `registry.rs` as one line each. No hole was found, and nobody doubted it.
+  - The test reads whole files, so a file with one ask passes, also where another place of it has none. It does not search for `format!`. It leaves out `fuzz.rs` and its folder.
+  - The helpers of the scan are in `crates/nvs-stdlib/tests/shipped/mod.rs` now, for both test binaries.
+  - What ran: all tests of `allocation_policy.rs` are green, 16 of 17 of `capability.rs` are green, clippy over the whole tree is green, and so is `bun nv security-claims --check`.
+
+- The reader of `vendor/mail-parser` ended with a report. It has one suspect, which is the second item of `### Next`. The session did not check it.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print. The fixes of the sessions before are there too.
 
@@ -2479,7 +2486,7 @@ A build of all test binaries ended twice with "memory allocation failed" in `rus
 `bun nv site --check changes` is red with about 190 lines of output. No line names the entry of the last session. `Core\Imap\Folder::delete` has a stale hash in `unseen`. Two of the ones before say that `Core\Session::setLongLived` and `setShortLived` have not moved, for the entry of the failed sweep. An older entry has the same two lines. The rest are of older entries, such as three for `body`, `method` and `url` of `Core\Test\SentRequest`.
 It was red with 180 problems before an earlier session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. The entry of `PropertyGuard` (090c11d61b) is named by no line either. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
-The register has 113 `unexamined` rows, and one of them is of stage 7: the loops and allocations of `crates/nvs-stdlib/src`.
+The register has 112 `unexamined` rows, and none of them is of stage 7.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -2489,18 +2496,18 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the guard of the row of `crates/nvs-stdlib/src`, the last one of stage 7. Start the reader of the mail parser in the same call, because two sessions stopped it at their end.
+**Take first:** the red test, then the suspect of the mail parser. Then judge whether stage 7 can close. Its items are ticked only once the open points below are settled or moved to `### Backlog`.
 
-- [ ] **The guard of the row of `crates/nvs-stdlib/src`.** Start at `crates/nvs-stdlib/tests/capability.rs:685`.
-  - The row says that a loop or an allocation that grows with its input is counted. No test of the whole folder exists. `allocation_policy.rs` and `deadline_poll.rs` cover single shapes, and `sources()` of the first reads the top files alone.
-  - The plan: a test in `allocation_policy.rs` like `every_reach_past_std_is_in_a_file_this_list_names`. Each shipped file that grows a list, a table or a text and never asks the memory limit is on a list, with the bound that makes it safe. So a new file fails until somebody reads it.
-  - `test_module_files` and `shipped_lines` of `capability.rs` leave out the tests. The two test binaries are separate crates, so copy them or move them to one place.
-  - A text search of this session found 46 such files. An ask was one of: `affords*`, `affordable*`, `afford_*`, `room_in`, `room_for*`, `table_growth`, `has_room`, `text_copy_of`, `copy_of`, `StrWriter` and `bounded_loop`.
-  - Those with the most growth sites: `command.rs` (93), `mail/smtp.rs` (71), `instance.rs` (27), `tls_fix.rs` (26), `mail/shared.rs` (21), `db/row.rs` (20), `mail/oauth.rs` (19), `mail/account.rs` (18) and `registry.rs` (18).
-  - The other 37: `bus`, `cap`, `channel`, `config`, `env`, `ext_record`, `fatal`, `identity_store`, `issue`, `keyring`, `lib`, `metrics`, `ordering`, `os`, `program`, `ratelimit`, `scratch`, `signal`, `site`, `uuid`, `db/check`, `db/column`, `db/plan`, `db/span`, `db/stream`, `file_transfer/ftp/list`, `http/pool`, `http/span`, `http/stream`, `json/pieces`, `ldap/value`, `mail/send_error`, `markdown/autolink`, `path/joined`, `queue/bell`, `test/*` and `xml/selector`.
-  - Most of their bounds are in the settled items below. Read the code of each before its line is written. `identity_store.rs` and `json/pieces.rs` may ask through a helper that the search does not know.
-- [ ] **The work of `vendor/mail-parser`.** Start at `vendor/mail-parser/src/parser/builder.rs:720`. Send one reader, and read each suspect before a test.
-  - `src/parser`, `src/fields`, `src/view` and `src/decoders/html`, with `crates/nvs-stdlib/src/mail/receive.rs` and `mail/receive/classify.rs`. Ask whether a scan of the rest runs once per part, header, line or token with no charge to `failed_scans`.
+- [ ] **The door scan reads the wrong argument.** Start at `crates/nvs-stdlib/tests/capability.rs:1034` (`door_calls`).
+  - The scan takes the last argument of a door as the member. `pin_host_addresses` and `pin_host` have the deadline `Some(until)` last, at `crates/nvs-stdlib/src/http.rs:514` and `crates/nvs-stdlib/src/net.rs:1459` and `:1886`.
+  - The last session did not touch those calls. It moved four helpers of the scan and saw the test red after that. It did not run the test on the old code.
+  - Read the member where each door has it, and do not add these calls to `UNREAD`. The members' rows are then compared again. Run the test by name.
+- [ ] **A suspect in the header scan of `vendor/mail-parser`.** Start at `vendor/mail-parser/src/parser/header_block.rs:223` (`field_end`), with the return of `folded_field` at `:232`. By one reader's report, not run and not checked:
+  - Each part of a multipart starts on a line with a space, and its delimiter is in the middle of such a line. Each part's header block then reads to the end of the message, and nothing charges `failed_scans`.
+  - So the work is the parts times the size of the message, at most 1,000 times the message from `nvs-stdlib` (`MAX_PARTS`).
+  - The input: `Content-Type: multipart/mixed; boundary=b`, an empty line, ` x--b`, then many times ` a`, ` ` and ` x--b`, then many lines that start with a space.
+  - Count the bytes that `field_end` reads in a test, at two sizes, and see it red before the fix. It needs a row, an entry with a CVSS 4.0 vector, and a search for the same cause.
+  - The reader found no other suspect in `src/parser`, `src/fields` and `src/decoders/html`. Not read by it: `fields/date.rs` from about line 520, `html/entities.rs`, and `uuencode`, `tnef` and `smime` of `nvs-stdlib`. Of `src/view` and `store/mod.rs` it read parts.
 - [ ] **What the reader outside `nvs-stdlib` reported.** Start at `crates/nvs-cli/src/script.rs:1`. Its report alone:
   - A mount that does not compile is not compiled again while its files are the same. Each request reads and hashes the entry file and checks the files of the failed compile. It did not read `describes_the_disk` and `looks`, so a failure that compiles again each time is not ruled out.
   - `reactor.rs`, `timer.rs` and `watchdog.rs` have no panic that a client reaches, and each table is emptied. `withdraw`, `ask_to_yield` and `sweep_and_wait` of `watchdog.rs` walk every running request of a core, which `max_in_flight` bounds.

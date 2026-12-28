@@ -1,7 +1,8 @@
 //! Every argument goes through one check, and only one — and a member that
 //! knows how long its result is allocates it once.
 //!
-//! Five guards, one rule each: a size becomes a refusal in exactly one place,
+//! Six guards, one rule each: a size becomes a refusal in exactly one place,
+//! a file that grows memory and never asks the limit is listed with its bound,
 //! a `string` argument's UTF-8 is established by its tag and never re-derived,
 //! a result is written into the allocation it is answered from, a callback
 //! that declares no key parameter is handed no key, and a sort that renumbers
@@ -22,8 +23,11 @@
 //! callback, and it is the only thing in this file a compiler would otherwise
 //! have to produce.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
+
+mod shipped;
 
 /// Every `.rs` file under this crate's `src/`, as `(name, contents)`.
 fn sources() -> Vec<(String, String)> {
@@ -87,6 +91,201 @@ fn no_member_writes_its_own_allocation_guard() {
 /// `Value::as_bytes` is deliberately untouched. A `bytes` carries no encoding
 /// guarantee at all, so `Core\Encoding`'s `Utf8` scheme validating one is the
 /// real check rather than a repeat of it.
+/// The calls that make or grow a list, a table or a text.
+const GROWS: &[&str] = &[
+    ".push(",
+    ".push_str(",
+    ".push_back(",
+    ".extend(",
+    ".extend_from_slice(",
+    ".insert(",
+    "with_capacity(",
+    ".resize(",
+    ".reserve(",
+    ".collect",
+    ".to_vec()",
+    ".repeat(",
+    "read_to_end(",
+    "read_to_string(",
+    ".join(",
+    ".concat()",
+    "vec![",
+    ".to_owned()",
+    ".into_owned()",
+    "String::from(",
+    ".clone_from(",
+    ".into_boxed",
+    "Box::from(",
+];
+
+/// The calls that ask the memory limit before memory grows.
+const ASKS: &[&str] = &[
+    "affords",
+    "affordable",
+    "afford_",
+    "room_in(",
+    "room_for",
+    "table_growth(",
+    "has_room(",
+    "copy_of(",
+    "StrWriter",
+    "bounded_loop(",
+    "grow_bytes(",
+    "regex::grow(",
+    "roomy(",
+    "super::push(",
+];
+
+/// Each shipped file that grows memory and never asks the memory limit, with what bounds the
+/// growth instead. Files are in the order of their names.
+const BOUNDED: &[(&str, &str)] = &[
+    (
+        "bus.rs",
+        "one mailbox per core, one row per topic a core listens to, and `MAILBOX_CAP` envelopes",
+    ),
+    ("cap.rs", "the names of the closed list of capabilities"),
+    (
+        "channel.rs",
+        "one waker per task that waits, and one key, which is the counter's digits",
+    ),
+    (
+        "command.rs",
+        "the command table the compiler wrote, and the command line of the process",
+    ),
+    (
+        "config.rs",
+        "a value of `[settings]`, which the operator wrote. `NvsArray` asks for itself",
+    ),
+    (
+        "db/check.rs",
+        "the parameters one call writes. The checker alone calls it",
+    ),
+    (
+        "db/plan.rs",
+        "two pointers per statement of a step that the planner asked for",
+    ),
+    ("db/stream.rs", "one borrowed name per column of a result"),
+    ("env.rs", "the environment of the process"),
+    ("ext_record.rs", "`RESOURCES_MAX` classes per process"),
+    (
+        "file_transfer/ftp/list.rs",
+        "one line of at most `LISTING_LINE` bytes. `ftp.rs` asks before each line is read here",
+    ),
+    ("http/pool.rs", "`pool_idle` connections per core"),
+    (
+        "http/span.rs",
+        "the verb of a request, which `http.rs` asks for four times before",
+    ),
+    ("instance.rs", "the `Core` classes, once per process"),
+    ("issue.rs", "one slot of one error"),
+    ("lib.rs", "the `Core` members, for the compiler"),
+    (
+        "mail/account.rs",
+        "the mail accounts and the limits the operator wrote",
+    ),
+    (
+        "mail/oauth.rs",
+        "the values of one mail block, and a reply of at most `REPLY_CEILING` bytes",
+    ),
+    (
+        "mail/send_error.rs",
+        "five slots of one error. `NvsArray` asks for the refused addresses itself",
+    ),
+    (
+        "mail/shared.rs",
+        "the limits of one account, and one lease per connection the core closed",
+    ),
+    ("metrics.rs", "`MAX_LABELS` pairs of `KEY_BYTES` each"),
+    (
+        "path/joined.rs",
+        "a folder and an entry below it, which the walk of `io.rs` found on the disk",
+    ),
+    ("program.rs", "the path of the entry file"),
+    ("queue/bell.rs", "one wake per worker that waits"),
+    ("ratelimit.rs", "three numbers"),
+    ("registry.rs", "the `Core` classes and their signatures"),
+    (
+        "scratch.rs",
+        "one buffer per thread, of at most the `READ_CEILING` of `net.rs`",
+    ),
+    ("site.rs", "the name of a member"),
+    (
+        "test/commands.rs",
+        "an answer the test's author wrote, under `nvs test` alone",
+    ),
+    (
+        "test/records.rs",
+        "a reply the test's author wrote, under `nvs test` alone",
+    ),
+    (
+        "tls_fix.rs",
+        "`NAMES_SHOWN` names of a certificate, and the abilities a server lacks",
+    ),
+    (
+        "uuid.rs",
+        "the 36 characters of an id, and `SHOWN_CHARS` of a refused one",
+    ),
+    (
+        "xml/selector.rs",
+        "`PARTS_CEILING` parts, and one entry per open level, which `DEPTH_CEILING` bounds",
+    ),
+];
+
+/// Whether `line` makes or grows a list, a table or a text. A copy of a text literal does not
+/// count, because its size is in the source.
+fn grows(line: &str) -> bool {
+    let line = line.trim();
+    let line = line.strip_prefix(".to_owned()").unwrap_or(line);
+    let line = line.replace("\".to_owned()", "\"");
+    GROWS.iter().any(|call| line.contains(call))
+}
+
+/// A `Vec`, a `String` and a hash table never ask the memory limit themselves, so a member that
+/// grows one with its input asks first. A new file that grows memory and never asks fails here
+/// until somebody reads what bounds it.
+///
+/// It reads whole files. A file that asks in one place passes, also where another place does not
+/// ask, and the tests of each member cover that. A `format!` is not searched for either.
+///
+/// `fuzz.rs` and its folder are left out, because the fuzz targets alone call them.
+#[test]
+fn a_file_that_grows_and_never_asks_the_limit_is_on_this_list() {
+    let src = nvs_repo::path("crates/nvs-stdlib").join("src");
+    let files = shipped::sources(&src);
+    let test_files = shipped::test_module_files(&files);
+    let mut found = BTreeSet::new();
+    for file in files.iter().filter(|file| !test_files.contains(file)) {
+        let name = file
+            .strip_prefix(&src)
+            .expect("a file under the source directory")
+            .to_string_lossy()
+            .replace('\\', "/");
+        if name == "fuzz.rs" || name.starts_with("fuzz/") {
+            continue;
+        }
+        let text = fs::read_to_string(file).unwrap_or_else(|err| panic!("{name}: {err}"));
+        let lines = shipped::shipped_lines(&text);
+        let asks = |line: &str| ASKS.iter().any(|call| line.contains(call));
+        if lines.iter().any(|(_, line)| grows(line)) && !lines.iter().any(|(_, line)| asks(line)) {
+            found.insert(name);
+        }
+    }
+
+    let listed: BTreeSet<String> = BOUNDED.iter().map(|(name, _)| (*name).to_owned()).collect();
+    let unread: Vec<&String> = found.difference(&listed).collect();
+    assert!(
+        unread.is_empty(),
+        "{unread:?} grows memory and never asks the memory limit. Ask with \
+         `nvs_runtime::affordable` before each growth, or read what bounds it and list the file \
+         in `BOUNDED`"
+    );
+    let stale: Vec<&String> = listed.difference(&found).collect();
+    assert!(
+        stale.is_empty(),
+        "{stale:?} asks the memory limit now, grows nothing or is gone. Take it off `BOUNDED`"
+    );
+}
+
 #[test]
 fn no_member_revalidates_a_string_argument() {
     /// How many lines after an `as_str_bytes` still count as the same chain.
