@@ -634,6 +634,24 @@ impl RowKeys {
     }
 }
 
+/// A copy of a result's column descriptions, which a buffered read has beside the rows it takes
+/// off the wire. `text` gives the bytes of the texts that one description copies.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s, before the first copy.
+fn copied_columns<C: Clone>(
+    columns: &[C],
+    text: impl Fn(&C) -> usize,
+    named: &str,
+) -> Result<Vec<C>, Fault> {
+    let bytes = columns.iter().fold(size_of_val(columns), |sum, column| {
+        sum.saturating_add(text(column))
+    });
+    nvs_runtime::affordable(Some(bytes), named)?;
+    Ok(columns.to_vec())
+}
+
 /// Every row of a buffered result, for all four drivers' `*_rows`.
 ///
 /// `next` reads the driver's next row, and `cell` gives one column of it.
@@ -691,7 +709,7 @@ pub(super) fn postgres_rows(
     name_span(&mut answered, statement.block.as_text());
     // Taken before the first row: a `PgRows` lends its columns and its rows
     // out of one borrow, and the rows are read with it held mutably.
-    let columns: Vec<nvs_db::PgColumn> = answered.columns().to_vec();
+    let columns = copied_columns(answered.columns(), |column| column.name.len(), named)?;
     let described = described_columns(&columns);
     let keys = RowKeys::of(columns.iter().map(|column| column.name.as_str()));
     let failed = |refused: std::io::Error| {
@@ -950,7 +968,8 @@ pub(super) fn mysql_rows(
         source,
         statement.withholds_text(),
     )?;
-    let columns = answered.columns().to_vec();
+    // A copy shares the texts of the definition, so it copies none of them.
+    let columns = copied_columns(answered.columns(), |_| 0, named)?;
     let failed = |refused: std::io::Error| {
         statement_failure(
             named,
@@ -1043,7 +1062,7 @@ pub(super) fn tds_rows(
     name_span(&mut answered, statement.block.as_text());
     // Cloned before the first row, for [`postgres_rows`]' reason: the columns
     // are lent out of a shared borrow and the rows out of a mutable one.
-    let columns: Vec<nvs_db::tds::TdsColumn> = answered.columns().to_vec();
+    let columns = copied_columns(answered.columns(), |column| column.name.len(), named)?;
     let described = tds_described_columns(&answered);
     let keys = RowKeys::of(columns.iter().map(|column| column.name.as_str()));
     let failed = |refused: std::io::Error| {
@@ -1265,7 +1284,11 @@ pub(super) fn sqlite_rows(
         })?;
     // Cloned before the first row, for [`postgres_rows`]' reason: the columns
     // are lent out of a shared borrow and the rows out of a mutable one.
-    let columns: Vec<nvs_db::SqliteColumn> = answered.columns().to_vec();
+    let columns = copied_columns(
+        answered.columns(),
+        |column| column.name.len() + column.declared.as_ref().map_or(0, String::len),
+        named,
+    )?;
     let described = sqlite_described_columns(&columns);
     let keys = RowKeys::of(columns.iter().map(|column| column.name.as_str()));
 
@@ -2301,6 +2324,93 @@ mod tests {
         // 3. The connection runs the next statement.
         conn.query("select 1", Vec::new())
             .expect("the connection is free after a read stopped at the ceiling");
+    }
+
+    /// A short statement may name a column with a long name many times, and the result describes
+    /// each one.
+    // covers: Core\Db\Connection::query
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn a_result_with_many_long_column_names_stops_at_the_memory_limit() {
+        let block = nvs_config::tree::Database {
+            driver: Some(String::from("sqlite")),
+            path: Some(String::from(":memory:")),
+            ..nvs_config::tree::Database::default()
+        };
+        let target = nvs_db::SqliteTarget::resolve(&block).expect("a `sqlite` block resolves");
+        let conn = nvs_db::sqlite::open(&target).expect("an in-memory database opens");
+        let name = "c".repeat(64 << 10);
+        conn.query(&format!("create table t (\"{name}\" int)"), Vec::new())
+            .expect("the table is made");
+        let conn = std::cell::RefCell::new(conn);
+
+        // 1. The names of the 50 columns are 3 MiB for each copy of them.
+        let statement = crate::db::bind::Statement {
+            key: 0,
+            block: Value::null(),
+            sql: format!("select {} from t", ["t.*"; 50].join(", ")),
+            binds: crate::db::bind::Binds::sqlite(Vec::new()),
+            plain_binds: false,
+        };
+        let whole = std::cell::Cell::new(0);
+        let most = crate::tests::limit::most_past_the_limit_in(|ctx| {
+            let read = sqlite_rows(
+                &mut conn.borrow_mut(),
+                &statement,
+                None,
+                crate::db::span::QueryWatch::named(ctx, None),
+                "query",
+            );
+            if read.is_ok() && ctx.memory_breach().is_none() {
+                whole.set(whole.get() + 1);
+            }
+        });
+        assert!(most < 256 << 10, "{most} bytes past the limit");
+
+        // 2. The larger limits let the result through.
+        assert!(whole.get() > 0, "no limit let the result through");
+
+        // 3. The text of a statement is copied for the thread that runs it.
+        let long = format!("select 1 /* {} */", "x".repeat(3 << 19));
+        for batch in [false, true] {
+            let most = crate::tests::limit::most_past_the_limit_in(|_| {
+                let conn = conn.borrow();
+                if batch {
+                    drop(conn.execute_many(&long, Vec::new()));
+                } else {
+                    drop(conn.query(&long, Vec::new()));
+                }
+            });
+            assert!(
+                most < 256 << 10,
+                "{most} bytes past the limit, batch: {batch}"
+            );
+        }
+    }
+
+    /// A walk describes its columns before its first row, and the limit counts them.
+    // covers: Core\Db\Connection::queryEach
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn a_walk_with_many_long_column_names_stops_at_the_memory_limit() {
+        let block = nvs_config::tree::Database {
+            driver: Some(String::from("sqlite")),
+            path: Some(String::from(":memory:")),
+            ..nvs_config::tree::Database::default()
+        };
+        let target = nvs_db::SqliteTarget::resolve(&block).expect("a `sqlite` block resolves");
+        let table = format!("create table t (\"{}\" int)", "c".repeat(64 << 10));
+        let sql = format!("select {} from t", ["t.*"; 50].join(", "));
+        let opened = std::cell::Cell::new(0);
+        let most = crate::tests::limit::most_past_the_limit_in(|_| {
+            let mut conn = nvs_db::sqlite::open(&target).expect("an in-memory database opens");
+            conn.query(&table, Vec::new()).expect("the table is made");
+            if conn.stream(&sql, Vec::new()).is_ok() {
+                opened.set(opened.get() + 1);
+            }
+        });
+        assert!(most < 256 << 10, "{most} bytes past the limit");
+        assert!(opened.get() > 0, "no limit let the walk open");
     }
 
     /// **`Core\Db\Write::changed` is the count the server itself reported, and

@@ -14751,6 +14751,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/db/execute.rs",
+      "path": "the column names of a result and the text of a SQLite statement are counted against the memory limit before each copy",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/execute.rs::a_result_with_many_long_column_names_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/db/execute.rs::a_walk_with_many_long_column_names_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/db/open.rs",
       "path": "a user, a database or a password longer than a bound is refused before the target or the login packet copies it",
       "state": "guarded",

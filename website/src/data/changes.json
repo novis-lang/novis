@@ -3,6 +3,16 @@
     {
       "kind": "fixed",
       "features": [
+        "Core\\Db\\Connection::query",
+        "Core\\Db\\Connection::queryAs",
+        "Core\\Db\\Connection::queryEach",
+        "Core\\Db\\Connection::executeMany"
+      ],
+      "text": "The names of a result's columns are now counted against the `memory` limit. The SQL text that SQLite runs is counted too. Before, a result with 50 long column names could use 5 MB more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "Core\\Test::assertThrows",
         "Core\\Test::assertDoesNotThrow",
         "Core\\Test::assertMatchesInline",

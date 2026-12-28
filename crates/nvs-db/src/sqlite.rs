@@ -1316,11 +1316,11 @@ impl SqliteConn {
         if !self.state.get().may_start_statement() {
             return Err(busy(self.state.get()));
         }
+        let owned = owned_statement(sql)?;
         self.state.set(State::Executing);
 
         let handle = Arc::clone(&self.handle);
         let inserted = Arc::clone(&self.inserted);
-        let owned = sql.to_owned();
         // Read on this thread, because the pool thread that steps the statement
         // is armed with no ceiling of its own.
         let headroom = nvs_runtime::budget::headroom();
@@ -1380,11 +1380,11 @@ impl SqliteConn {
         if !self.state.get().may_start_statement() {
             return Err(busy(self.state.get()));
         }
+        let owned = owned_statement(sql)?;
         let span = QuerySpan::opened(Driver::Sqlite, sql);
         self.state.set(State::Executing);
 
         let handle = Arc::clone(&self.handle);
-        let owned = sql.to_owned();
         let walking = nvs_host::blocking::pin(move |asked| walk(&handle, &owned, &params, asked));
 
         match walking.ask(Step::Open(nvs_runtime::budget::headroom())) {
@@ -1533,10 +1533,10 @@ impl SqliteConn {
         if !self.state.get().may_start_statement() {
             return Err(busy(self.state.get()));
         }
+        let owned = owned_statement(sql)?;
         self.state.set(State::Executing);
 
         let handle = Arc::clone(&self.handle);
-        let owned = sql.to_owned();
         let headroom = nvs_runtime::budget::headroom();
         let applied = self.on_thread(move || apply_many(&lock(&handle), &owned, &sets, headroom));
 
@@ -2418,13 +2418,13 @@ fn step(
     // inside the lock that made this statement the connection's only one.
     inserted.clear();
 
-    let columns = describe(&statement);
+    let start = nvs_runtime::budget::live_bytes();
+    let columns = describe(&statement, headroom)?;
     let width = columns.len();
     let mut rows = Vec::new();
     let mut cursor = statement
         .query(rusqlite::params_from_iter(params))
         .map_err(server_error)?;
-    let start = nvs_runtime::budget::live_bytes();
     loop {
         let held =
             usize::try_from(nvs_runtime::budget::live_bytes().wrapping_sub(start)).unwrap_or(0);
@@ -2504,7 +2504,13 @@ fn walk(
             return;
         }
     };
-    let columns = describe(&statement);
+    let columns = match describe(&statement, headroom) {
+        Ok(columns) => columns,
+        Err(refused) => {
+            open.answer(Answered::Failed(refused));
+            return;
+        }
+    };
     let width = columns.len();
     let mut cursor = match statement.query(rusqlite::params_from_iter(params)) {
         Ok(cursor) => cursor,
@@ -2561,14 +2567,37 @@ fn walk(
 /// for as long as the rows live. `sqlite3_column_count` and the declared types
 /// are available the moment the statement is prepared, so nothing is lost by
 /// reading them here.
-fn describe(statement: &rusqlite::Statement<'_>) -> Vec<SqliteColumn> {
-    statement
-        .columns()
-        .map(|column| SqliteColumn {
+///
+/// Each column is measured before it is copied, as [`read_row`] measures a cell: a short
+/// `select t.*, t.*` names a column with a long name many times. `room` is what the request may
+/// still hold, or `None` for no bound.
+///
+/// # Errors
+///
+/// [`Overran`] for a description past `room`.
+fn describe(
+    statement: &rusqlite::Statement<'_>,
+    room: Option<usize>,
+) -> io::Result<Vec<SqliteColumn>> {
+    let columns = statement.columns();
+    let mut needed = columns
+        .len()
+        .saturating_mul(std::mem::size_of::<SqliteColumn>());
+    let mut described = Vec::with_capacity(columns.len());
+    for column in columns {
+        let declared = column.decl_type();
+        needed = needed
+            .saturating_add(column.name().len())
+            .saturating_add(declared.map_or(0, str::len));
+        if room.is_some_and(|room| needed > room) {
+            return Err(overran(needed));
+        }
+        described.push(SqliteColumn {
             name: column.name().to_owned(),
-            declared: column.decl_type().map(str::to_owned),
-        })
-        .collect()
+            declared: declared.map(str::to_owned),
+        });
+    }
+    Ok(described)
 }
 
 /// One stepped row as owned values, or `None` at the end of the set.
@@ -2741,6 +2770,19 @@ fn refused(error: rusqlite::Error, capped: Cap) -> io::Error {
         }
     }
     server_error(error)
+}
+
+/// The copy of a statement's text that the pool thread reads. A program may build a text of any
+/// length, so the request's budget is asked for it first.
+///
+/// # Errors
+///
+/// [`Overran`], with the breach recorded.
+fn owned_statement(sql: &str) -> io::Result<String> {
+    if !nvs_runtime::budget::affords(sql.len()) {
+        return Err(overran(sql.len()));
+    }
+    Ok(sql.to_owned())
 }
 
 /// The error a read past the request's headroom stops with.
