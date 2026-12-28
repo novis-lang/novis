@@ -239,6 +239,9 @@ keeps about 30 GB free on C: for the build. No session stops the distro. Until i
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
 The session keeps the judgment, the tests and the register.
 
+**A name or a search text of `Core\Imap` has at most 8 KiB.** The other way was an ask of the memory limit in front of each copy, which every later command would have to
+repeat. It costs a program a folder with a longer name, and a server may stop at a command line of 8,000 bytes. `rule:core-classes/imap` has the reason.
+
 **`Core\Script::finish()` wins over an error it meets in a `finally`, and the error is logged.** The other way was that the error stops the
 finish. Code after `finish()` would then run in a `catch`, which its page rules out. It costs two class tests on a throw out of a `finally`.
 `rule:statements/no-return-leaves-a-finally` has it.
@@ -2204,6 +2207,14 @@ Two older fixes, moved here from the handoff:
   - A connection that ended walked the drain's wake of each other connection of its core (`crates/nvs-runtime/src/drain.rs`). 1,000 ended waits compared 500,500 tickets. The wakes are a map now, and each ended wait makes one lookup. It is no hole: by reading, `shed.rs` bounds the open connections by the server's memory, and the walk only made each close slower. So it has no entry in `changes.json`.
   - `union`, `intersection` and `difference` of `Core\ObjectSet` read the deadline once per member now (`collect_into`). A set of many `NaN` passed `cpu_time`. The entry has a vector.
   - All nine tests of `drain.rs` and the older test of the three members ran and are green. Not run: the other tests of `objset.rs`, the tests of `nvs-server` that read the live heap at rest (the map takes about 3.2 KB per tree, and the list took 1.5 KB), and the conformance cases of `Core\ObjectSet`. None is known to be red.
+- **An earlier session fixed one hole, the memory of `Core\BigInt`** (967f23d71c). Nearly every member asked after its work, and one call passed the limit by up to 23 MB in the tests.
+  - `room` (`crates/nvs-stdlib/src/bigint.rs`) asks for a multiple of the operands' widths first. The factors are measured upper bounds, and five new tests hold them. They were red first as one test.
+  - All 44 tests of `bigint.rs` are green, clippy is green, and `bun nv security-claims --check` is green. `bun nv site --check changes` names no problem of the new entry.
+  - Not run: the attacks, the benches and the conformance cases of `Core\BigInt`. None is known to be red.
+  - The page of `raisedToModulo` says that the memory stays about the size of the modulus. It is up to about 48 times that size for a wide odd modulus, because of the table of 16 powers. The page was not changed.
+- **An earlier session fixed one hole, the cursors.** A `foreach` over a `Core\ObjectMap` or a `Core\ObjectSet` skipped revoked entries with no look at the deadline. Both cursors (`stepped` and `keyed_stepped`, `crates/nvs-stdlib/src/cursor.rs`) read it once per skipped entry now (1f208cbbee).
+  - Its new unit test was red at the plain cursor, where it stopped, so the keyed half was not seen red. It is green now, and clippy is green.
+  - Not run: the older tests of `cursor.rs`, `objmap.rs` and `objset.rs`. None is known to be red. `bun nv site --check changes` names no problem of the new entry.
 
 ## Handoff
 
@@ -2211,15 +2222,12 @@ Two older fixes, moved here from the handoff:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **The last session fixed one hole, the memory of `Core\BigInt`** (967f23d71c). Nearly every member asked after its work, and one call passed the limit by up to 23 MB in the tests.
-  - `room` (`crates/nvs-stdlib/src/bigint.rs`) asks for a multiple of the operands' widths first. The factors are measured upper bounds, and five new tests hold them. They were red first as one test.
-  - All 44 tests of `bigint.rs` are green, clippy is green, and `bun nv security-claims --check` is green. `bun nv site --check changes` names no problem of the new entry.
-  - Not run: the attacks, the benches and the conformance cases of `Core\BigInt`. None is known to be red.
-  - The page of `raisedToModulo` says that the memory stays about the size of the modulus. It is up to about 48 times that size for a wide odd modulus, because of the table of 16 powers. The page was not changed.
-- **The session before it fixed one hole.** A `foreach` over a `Core\ObjectMap` or a `Core\ObjectSet` skipped revoked entries with no look at the deadline. Both cursors (`stepped` and `keyed_stepped`, `crates/nvs-stdlib/src/cursor.rs`) read it once per skipped entry now (1f208cbbee).
-  - Its new unit test was red at the plain cursor, where it stopped, so the keyed half was not seen red. It is green now, and clippy is green.
-  - Not run: the older tests of `cursor.rs`, `objmap.rs` and `objset.rs`. None is known to be red. `bun nv site --check changes` names no problem of the new entry.
-- **No confirmed hole is open.** One suspect was read and not run, the folder name of `Core\Imap`. It is the first item of `### Next`.
+- **The last session fixed two holes of one cause, a member that copies its text argument before anything bounds it.** Both new tests were red first and are green, and clippy is green.
+  - `Core\Imap` (37f4f6ad00): a block name, a folder name and a search text have at most 8 KiB (`text_of` and `MAX_TEXT_BYTES`, `crates/nvs-stdlib/src/imap/mod.rs`). A longer one is a `RuntimeError`. The reference cards, three `about.md` files and `rule:core-classes/imap` say it.
+  - `Core\Http\Part::file`, `Core\Mail\Attachment::fromFile` and `inlineFile` borrow the path and the name now. The new test is in `crates/nvs-stdlib/src/mail/parts.rs`. The `sort` of an LDAP search borrows too, and it was not measured.
+  - The search for the cause was a text search of `nvs-stdlib` by the session, for `as_text()` near a copy, without the files of the next search. `push` of `queue.rs` asks first.
+  - Not run: the older tests of `imap/`, except those named `a_long_`, the attacks, the examples and the conformance cases of `Core\Imap`, and the tests of `ldap/search.rs`. None is known to be red.
+- **No confirmed hole is open.** Three suspects in `uri.rs` were read by an `Explore` alone. They are the first item of `### Next`.
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls, and again with the read buffer of 16 KiB (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`).
 - **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`, `crates/nvs-ext/src/section.rs`).
 
@@ -2228,7 +2236,7 @@ The fixes of the sessions before are there too.
 
 A build of all test binaries ended twice with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough each time, so start with it.
 
-`bun nv site --check changes` is red with 186 problems now. Two of the new ones say that `Core\Session::setLongLived` and `setShortLived` have not moved, for the entry of the failed sweep. An older entry has the same two lines. The rest are of older entries, such as three for `body`, `method` and `url` of `Core\Test\SentRequest`.
+`bun nv site --check changes` is red with about 182 problems now. None names an entry of the last session. `Core\Imap\Folder::delete` has a stale hash in `unseen`. Two of the ones before say that `Core\Session::setLongLived` and `setShortLived` have not moved, for the entry of the failed sweep. An older entry has the same two lines. The rest are of older entries, such as three for `body`, `method` and `url` of `Core\Test\SentRequest`.
 It was red with 180 problems before an earlier session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. The entry of `PropertyGuard` (090c11d61b) is named by no line either. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
 The register has 115 `unexamined` rows, and three of them are of stage 7. Stages 1 to 6 are done, and stage 7 is open.
@@ -2246,13 +2254,15 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - [x] **A walk of a list per dropped entry.** Fixed for the drain, as `### State` says.
   - Read by the session and left so, with no second reader: the line of `crates/nvs-runtime/src/pool.rs` has one entry per request of the core that waits for a connection, and `withdraw` of `watchdog.rs` one per running request, which `max_in_flight` bounds. `leave` and the scan of a subscribe in `topic.rs` walk one topic's subscribers, as each publish does, and `max_open` bounds them.
   - One `Explore` searched for the cause in five crates, mostly by text. By its report, each other list is bounded by a setting, by the cores or by what one request started. The session read `late_init.rs` alone. It did not open `blocking.rs`, `group.rs` and `isolate.rs` of `nvs-host`, `mounts.rs` and `session.rs`, and it did not see its whole list of hits in `nvs-stdlib` and `nvs-cli`.
-- [ ] **The folder name of `Core\Imap` is encoded with no ask.** Start at `crates/nvs-stdlib/src/imap/session.rs:1086`. Read, not run, and no code or test is written.
-  - `mailbox_of` calls `utf7::encode` (`:1133`), which makes a list of UTF-16 units, their bytes, their base64 and the answer. None of them asks. `select` and `move_to` call it with the name that the program wrote.
-  - The errors there (`:1089`, `:359`, `:630`, and near `:375`) have the whole name, and `quoted` is the fix for a message.
-  - Not checked: whether a caller bounds the name first, and what `select` of `mod.rs:678` copies (`folder.to_owned()`).
-  - The plan: measure `utf7::encode` with `most_past_the_limit_in`, and then ask in front of it or refuse a name past a length.
-- [ ] **The search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/decimal.rs:1`.
-  - An `Explore` was started for it and stopped before it reported. Its files were `decimal.rs`, `math.rs`, `bytes.rs`, `format.rs`, `time.rs`, `cldr.rs`, `html.rs`, `uri.rs`, `csv.rs`, `xml.rs`, `markdown.rs`, `reflect.rs`, `debug.rs`, `compress.rs` and `hash.rs`, and then the rest of `nvs-stdlib` and `nvs-runtime`.
+- [ ] **Three members of `Core\Uri` copy their text with no ask.** Start at `crates/nvs-stdlib/src/uri.rs:1358`. An `Explore` reported them. The session read only the start of `decode` and of `recompose`, and nothing was run.
+  - `decode` makes a buffer as long as its text. By the report, `decodeComponent` (`:3464`) and `decodeFormValue` (`:3510`) call it with no ask, and the other callers ask first.
+  - `recompose` (`:1788`) builds the whole URI by pushes, for the edits (`:1937`) and `with` (`:3026`). `resolved` (`:3231`) calls `resolve_against` of `fluent-uri`.
+  - The plan: one test over the members with `most_past_the_limit`, red first. Then `nvs_runtime::affordable` in front of each, with the sum of the lengths, or `regex::grow`.
+- [ ] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/xml.rs:3255`.
+  - One `Explore` searched `decimal.rs`, `math.rs`, `bytes.rs`, `format.rs`, `time.rs`, `cldr.rs`, `html.rs`, `uri.rs`, `csv.rs`, `xml.rs`, `markdown.rs`, `reflect.rs`, `debug.rs`, `compress.rs` and `hash.rs`. Most of `time.rs`, `reflect.rs`, `debug.rs`, `hash.rs`, `csv.rs`, the writer of `xml.rs` and the parser of `cldr.rs` were searched by text alone. Nobody doubted it.
+  - Beside `uri.rs` it named three that the session did not open: `inherited` (`xml.rs:3255`), whose list has 8 bytes per node below its node, `reparent_children` (`html.rs:1656`), with 8 bytes per moved node, and `live_in` (`markdown.rs:1905`), which only the fuzz code calls.
+  - It did not open the folder `markdown/`. It did not confirm that `append_str_to_text_slot` (used at `xml.rs:4157`) and `add_chunk` (`compress.rs:1767`) ask. The rest of `nvs-stdlib` and `nvs-runtime` is not searched for this cause.
+- [x] **The folder name of `Core\Imap` is encoded with no ask.** Fixed, as `### State` says.
 - [x] **The text of a `Core\BigInt` is made before the memory limit is asked.** Fixed, with the arithmetic, as `### State` says. `raisedTo` and `shiftedLeft` have `MAX_BITS` and stay without an ask of their own. `built` asks for the answer.
 - [ ] **The search for the causes of the fixes of the heap and the queues.** Start at `crates/nvs-runtime/src/ctx/answers.rs:1`. Only the queues' part is left.
   - The heap's part is done: the two loops of `cursor.rs` were the hole that `### State` names.
