@@ -27,14 +27,18 @@ use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
 /// Each phase's allocation bound, in the order the line prints them. The measured figures on
-/// Windows are 482, 63, 5,811, 27, 6,853, 1,303 and 9,751. `store` opens the store `--data`
-/// places and checks the owner of its folder. `core` reads every `Core` class's signatures, so
+/// Windows are 506, 63, 5,811, 27, 6,853, 1,303 and 9,751. `configuration` creates the data
+/// folder and its six folders on this first start, which is 80 of its 506, about 12 for each
+/// folder. `sessions/` is one of them, so that no other account reads a session id. A later start
+/// makes 426.
+/// `store` opens the store `--data` places and checks the owner of its folder.
+/// `core` reads every `Core` class's signatures, so
 /// each class added to `Core` adds to it, and its bound is measured again then. `collection`
 /// resolves the entry through a lean language-server session, which keys the file, copies its
 /// text and keeps its parse and rows. The store seeds the next warm start from that session, so
 /// its cost is O(files), never O(requests).
 const ALLOCATIONS: [(&str, u64); 7] = [
-    ("configuration", 500),
+    ("configuration", 600),
     ("store", 100),
     ("built_in", 6_300),
     ("grants", 60),

@@ -1158,6 +1158,10 @@ pub(crate) mod tests {
     /// reply is read into a buffer before its value is copied out. Both are
     /// asked of the memory limit.
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "the test moves many megabytes, which Miri takes minutes for"
+    )]
     fn a_command_and_a_reply_of_the_shared_store_stop_at_the_memory_limit() {
         use crate::tests::limit::most_past_the_limit_in;
         const LENGTH: usize = 4 << 20;
@@ -1497,7 +1501,7 @@ pub(crate) mod tests {
     /// A refusal is copied into the text of each layer above, so only its start is kept.
     #[test]
     fn a_long_refusal_is_cut_when_it_is_read() {
-        let long = "v".repeat(1 << 20);
+        let long = "v".repeat(if cfg!(miri) { 1 << 12 } else { 1 << 20 });
         for line in [format!("-ERR {long}\r\n"), format!("+{long}\r\n")] {
             let mut stream = line.as_bytes();
             let (Ok(super::Reply::Error(text)) | Ok(super::Reply::Simple(text))) =
@@ -1544,7 +1548,8 @@ pub(crate) mod tests {
 
     /// A reply that arrives one byte at a time is the reply that arrives whole,
     /// also where a line's `\r` and `\n` come apart. The long line is searched
-    /// once: a search from its start for each byte would be 2^35 compares.
+    /// once: a search from its start for each byte would be 2^35 compares. Both
+    /// ways keep the first [`nvs_runtime::SERVER_TEXT_BYTES`] of it and a `…`.
     #[test]
     fn a_reply_cut_at_every_byte_reads_as_the_whole_one() {
         use super::fuzz_door::{RedisReply, redis_reply};
@@ -1554,12 +1559,12 @@ pub(crate) mod tests {
         assert_eq!(redis_reply(hash, usize::MAX), read);
         assert_eq!(redis_reply(hash, 1), read);
 
-        let word = "a".repeat(1 << 18);
-        let line = format!("+{word}\r\n");
-        assert_eq!(
-            redis_reply(line.as_bytes(), 1),
-            Ok(RedisReply::Simple(word))
-        );
+        let length = if cfg!(miri) { 1 << 11 } else { 1 << 18 };
+        let line = format!("+{}\r\n", "a".repeat(length));
+        let kept = format!("{}…", "a".repeat(nvs_runtime::SERVER_TEXT_BYTES));
+        let read = Ok(RedisReply::Simple(kept));
+        assert_eq!(redis_reply(line.as_bytes(), usize::MAX), read);
+        assert_eq!(redis_reply(line.as_bytes(), 1), read);
     }
 
     /// A dial carrying both halves a handshake applies, which the two cases

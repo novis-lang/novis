@@ -1,5 +1,5 @@
 --TEST--
-while a release runs the `finally` of a generator, no limit handler and no other task runs, and the report of its error reads no property — `rule:types/a-replaced-value-is-changed-in-place`
+while a release runs the `finally` of a generator, no other task runs, and the report of its error reads no property — `rule:types/a-replaced-value-is-changed-in-place`
 --FILE--
 <?nvs
 final class ReportError extends RuntimeError {
@@ -84,22 +84,10 @@ Core\Task::all({
     },
 });
 
-// The handler runs after the `finally`, and sees the new array.
-Box $third = new Box();
-$third->items = Steps::started(Steps::counting(9000000000));
-Core\Fatal::onLimit(fn(array<string> $report): void => {
-    echo $report["limit"], ": ", Core\Arr::count($third->items), "\n";
-});
-$third->swap();
-for (int $i = 0; $i < 9000000000; $i++) {}
---FILE nvs.toml--
-[limits]
-cpu_time = "4s"
+// Only a program that fails has its error output compared.
+exit(1);
 --EXPECT--
 report: 3
 task: 0 3
-cpu_time: 3
 --EXPECTF-ERROR--
 {"level":"error","msg":"left the finally","fields":{"class":"ReportError","properties_omitted":"the error left a `finally` block of a generator that was freed"},%s
-{"level":"error","msg":"the request exceeded its CPU-time limit: %s
-FATAL: the request exceeded its CPU-time limit: %s

@@ -2623,7 +2623,7 @@ final class SlugTest
 ```output
   SlugTest
     ✓ slugsOfOneHundredTitles
-      count: statements=302 calls=400 allocations=304 bytes=17878 gc=0
+      count: statements=302 calls=400 allocations=301 bytes=17802 gc=0
 
   0 failed, 1 passed, 0 skipped, 0 flaky
 ```
@@ -2690,9 +2690,9 @@ final class CsvLineBench
 ```output
   CsvLineBench
     ✓ byLoop
-      count: statements=1406 calls=2 allocations=422 bytes=35677 gc=0
+      count: statements=1406 calls=2 allocations=420 bytes=35665 gc=0
     ✓ byJoin
-      count: statements=406 calls=3 allocations=417 bytes=33600 gc=0
+      count: statements=406 calls=3 allocations=415 bytes=33588 gc=0
 
   0 failed, 2 passed, 0 skipped, 0 flaky
 ```
@@ -2755,7 +2755,7 @@ final class CatalogBench
 ```output
   CatalogBench
     ✓ oneHundredLookups
-      count: statements=402 calls=100 allocations=204 bytes=10470 gc=0
+      count: statements=402 calls=100 allocations=201 bytes=10412 gc=0
     - importTheWholeCatalog
       skipped: the import file is not in this repository
 

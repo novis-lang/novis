@@ -244,12 +244,15 @@ fn each_workbook_seed_reaches_its_reader() {
         let name = path.file_name().unwrap().to_str().unwrap();
         // Two workbooks of the extras alone. No sheet of theirs has a cell.
         let no_rows = ["xlsb_external_link", "xlsb_links_notes_names_images_tables"];
-        // Four damaged workbooks a search found. A read of their sheets gives an error.
+        // Six damaged workbooks. A read of their sheets gives an error. The number cells of the
+        // last two have the text `1e999` and `NaN`, and neither is a number a sheet can have.
         let damaged = [
             "xlsb_array_without_columns",
             "xlsb_column_past_the_grid",
             "xlsb_largest_column",
             "xlsb_part_cut_short",
+            "xlsx_number_infinite",
+            "xlsx_number_nan",
         ];
         if damaged.contains(&name) {
             continue;

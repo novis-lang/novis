@@ -950,6 +950,12 @@ fn sqlite_dead_attempts_sum_the_buried_rows_of_one_queue_and_nothing_live() {
 
     for attempts in [1, 2, 4] {
         let id = push(&worker, NOW, 1, attempts, Some(NOW));
+        // The move stores at most `max_attempts`, so each row's maximum is its own count.
+        affected(
+            &worker,
+            "update nvs_jobs set max_attempts = attempts where id = ?",
+            vec![SqliteValue::Int(id)],
+        );
         dead_letter(&worker, id, NOW);
     }
     let read = counts(&reader);

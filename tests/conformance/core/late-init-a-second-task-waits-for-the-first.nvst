@@ -10,11 +10,12 @@ final class Log {
 final class Post implements LateInit {
     public lateinit string $author;
 
-    public function constructor(private Log $log) {}
+    public function constructor(private Log $log, private Core\Task\Channel<int> $asked) {}
 
     public function initProperty(string $name): void {
         $this->log->lines[] = "init " . $name . " starts";
-        Core\Time::sleep(20ms);
+        foreach ($this->asked as int $signal) {
+        }
         $this->log->lines[] = "init " . $name . " ends";
         $this->author = "Ada";
     }
@@ -23,22 +24,26 @@ final class Post implements LateInit {
 final class Draft implements LateInit {
     public lateinit string $author;
 
-    public function constructor(private Log $log) {}
+    public function constructor(private Log $log, private Core\Task\Channel<int> $asked) {}
 
     public function initProperty(string $name): void {
         $this->log->lines[] = "init " . $name;
-        Core\Time::sleep(20ms);
+        foreach ($this->asked as int $signal) {
+        }
     }
 }
 
-// The second task runs while the first one sleeps inside `initProperty`.
-// It reads the property, waits, and then gets the value the first task wrote.
+// `initProperty` waits until the second task closes `$asked`. So the second task runs
+// while the first one is inside `initProperty`. It reads the property, waits, and then
+// gets the value the first task wrote.
 Log $log = new Log();
-Post $p = new Post($log);
+var $asked = new Core\Task\Channel<int>(1);
+Post $p = new Post($log, $asked);
 var $read = Core\Task::all({
     first: fn (): string => $p->author,
     second: fn (): string => {
         $log->lines[] = "second task reads";
+        $asked->close();
         return $p->author;
     },
 });
@@ -50,7 +55,8 @@ echo $read->first, " ", $read->second, "\n";
 // Here `initProperty` returns without a value, so both reads throw.
 // `initProperty` still runs once.
 Log $drafts = new Log();
-Draft $d = new Draft($drafts);
+var $askedAgain = new Core\Task\Channel<int>(1);
+Draft $d = new Draft($drafts, $askedAgain);
 var $failed = Core\Task::all({
     first: fn (): tainted string => {
         try {
@@ -60,6 +66,7 @@ var $failed = Core\Task::all({
         }
     },
     second: fn (): tainted string => {
+        $askedAgain->close();
         try {
             return $d->author;
         } catch (LogicError $e) {

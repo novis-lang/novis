@@ -6711,7 +6711,7 @@ mod tests {
             starts: "{",
             // macOS makes one allocation more per request, every run. Its
             // site is not found yet: a watched request on a Mac names it.
-            allocations: if cfg!(target_os = "macos") { 161 } else { 160 },
+            allocations: if cfg!(target_os = "macos") { 152 } else { 151 },
         },
         CompareCase {
             name: "html-page",
@@ -6721,7 +6721,7 @@ mod tests {
                 ..Way::served("")
             },
             starts: "<!DOCTYPE html>",
-            allocations: 665,
+            allocations: 650,
         },
     ];
 
@@ -6981,10 +6981,10 @@ mod tests {
             why: "the handle the watchdog stops the request with",
         },
         Row {
-            site: "nvs_runtime::ctx::output::write_to",
+            site: "nvs_runtime::ctx::output::append_asked",
             file: "crates/nvs-runtime/src/ctx/output.rs",
             kept: true,
-            why: "the answer's bytes",
+            why: "the answer's bytes, which ask the memory limit before the buffer grows",
         },
         Row {
             site: "nvs_host::scheduler::Wake::wake",

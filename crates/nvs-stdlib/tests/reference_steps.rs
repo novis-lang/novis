@@ -7,7 +7,8 @@
 //! Each row calls one member once, on its normal path or on a path that
 //! throws, and pins the `refcount_calls()` and `retain_calls()` deltas of that
 //! call and its status. The numbers were measured on the tree before any site
-//! was converted. A row that moves names the member and both counts, and a
+//! was converted, except in a row whose comment gives another reason for its
+//! count. A row that moves names the member and both counts, and a
 //! conversion that changes a count is a change in what the member does.
 //!
 //! Setup and cleanup sit outside the measured window, so a row counts the call
@@ -547,19 +548,22 @@ const ROWS: &[Row] = &[
         member: "Core\\Request::queryParameters",
         path: "throws on nested brackets",
         run: request_query_parameters_with_nested_brackets,
-        baseline: steps(3, 0, THROWN),
+        // `a[b][c]` makes two arrays. The parser holds a handle of its own to each while the
+        // array above takes it, and the drop of each handle is one step.
+        baseline: steps(5, 0, THROWN),
     },
+    // A string parameter is borrowed, so a link counts no reference.
     Row {
         member: "Core\\Router::url",
         path: "normal",
         run: router_link_of_a_segment,
-        baseline: steps(2, 1, OK),
+        baseline: steps(0, 0, OK),
     },
     Row {
         member: "Core\\Router::url",
         path: "throws on a parent segment",
         run: router_link_of_a_parent_segment,
-        baseline: steps(2, 1, THROWN),
+        baseline: steps(0, 0, THROWN),
     },
     Row {
         member: "Core\\ObjectMap::set",

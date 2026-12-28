@@ -1,0 +1,56 @@
+--TEST--
+while a release runs the `finally` of a generator, a limit ends that `finally` alone, and the limit handler runs after it — `rule:types/a-replaced-value-is-changed-in-place`
+--FILE--
+<?nvs
+final class Box {
+    public array<mixed> $items = [];
+
+    // `taken` frees the array that `$this->items` still names.
+    public function swap(): void {
+        $this->items = $this->taken($this->items, [1, 2, 3]);
+    }
+
+    private function taken(array<mixed> $items, array<mixed> $new): array<mixed> {
+        return $new;
+    }
+}
+
+final class Steps {
+    // The loop takes longer than `cpu_time` allows.
+    public static function counting(): Iterator<int> {
+        try {
+            yield 1;
+        } finally {
+            int $n = 0;
+            for (int $i = 0; $i < 9000000000; $i++) {
+                $n = ($n + 1) % 1000;
+            }
+            echo "the limit did not end the finally\n";
+        }
+    }
+
+    // The array has the only reference to a generator that waits inside its `try`.
+    public static function started(Iterator<int> $steps): array<mixed> {
+        $steps->advance();
+        return [$steps, "kept"];
+    }
+}
+
+// The handler runs after the `finally`, and sees the new array.
+Box $box = new Box();
+$box->items = Steps::started(Steps::counting());
+Core\Fatal::onLimit(fn(array<string> $report): void => {
+    echo $report["limit"], ": ", Core\Arr::count($box->items), "\n";
+});
+$box->swap();
+echo "swapped\n";
+for (int $i = 0; $i < 9000000000; $i++) {}
+--FILE nvs.toml--
+[limits]
+cpu_time = "2s"
+--EXPECT--
+swapped
+cpu_time: 3
+--EXPECTF-ERROR--
+{"level":"error","msg":"the request exceeded its CPU-time limit: %s
+FATAL: the request exceeded its CPU-time limit: %s
