@@ -2447,19 +2447,24 @@ From the session of the three copies of `nvs-stdlib`:
   `tests/conformance/reject/` has `E1037`, and whether a check wants one was not looked at.
 - No second reader doubted this, and no `Explore` searched for other places where a comparison goes both ways.
 
-## Handoff
-
-### State
-
-Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
-
 - **The row of `crates/nvs-syntax/src` is `guarded`** (f7c8f887c6). By a text search of `nvs-stdlib`, `nvs-runtime` and `nvs-server`, `Core\Ast::parse` is the one caller of the parser outside tests. So the row names the parser and its walk alone. No bug was found, and no shipped code changed.
   - `the_questions_grow_as_the_source_does` (`crates/nvs-syntax/src/walk.rs`) counts the questions of a parse for 35 productions, and compares a source with one twice as long. It counts tokens and statements. A loop that reads no token does not show in it.
   - `a_stopped_parse_asks_nothing_more` is beside it. `a_parse_stops_at_an_expired_deadline` (`crates/nvs-stdlib/src/ast.rs`) covers the parse and the build of the nodes.
   - What ran: these three tests by name, clippy over the whole tree, rustfmt and `bun nv security-claims --check`. All are green. No test was shown red with a poll removed.
     Not run: the other tests of `nvs-syntax` and `nvs-stdlib`. None is known to be red.
   - No second reader doubted it. The session read the places where the parser goes back, and each one is undone or kept once.
-- Two readers were started for the row of `crates/nvs-stdlib/src` and stopped at the hand-off. They gave no report, so nothing of it is settled. The first item of `### Next` has their questions.
+
+## Handoff
+
+### State
+
+Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+
+- **One client may keep a server core busy, and it is not fixed.** It is a suspect by reading and no test ran, so no register row changed. The first item of `### Next` has the cause and the fix.
+- **The depth of a JWT header is settled** (6426cd78fb). `the_deepest_header_is_read_on_a_small_stack` (`crates/nvs-stdlib/src/jwt.rs`) covers `Core\Jwt::verify` and `verifyIssued`. It is a guard of the row "a panic, an index or a recursion on input of a request ends that request alone". No bug was found, and no shipped code changed.
+  - What ran: this test by name, which also ran the one of `jwe.rs` with the same name, clippy over the whole tree, `rustfmt --check` on the file, and `bun nv security-claims --check`. All are green. Not run: the other tests of `nvs-stdlib`.
+- One reader read the places outside `nvs-stdlib`. The session checked its two suspects in the code, and the rest is its report alone. The second item of `### Next` has both.
+- The reader of `vendor/mail-parser` was stopped at the hand-off with no report, so nothing of it is settled.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print. The fixes of the sessions before are there too.
 
@@ -2478,13 +2483,26 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the row of `crates/nvs-stdlib/src`, the last one of stage 7. Judge whether it can be `guarded`, because most of its items are settled.
+**Take first:** the core that a client may keep. Then the row of `crates/nvs-stdlib/src`, the last one of stage 7. Judge whether it can be `guarded`, because most of its items are settled.
 
-- [ ] **What nobody has read for that row.** Start at `vendor/mail-parser/src/parser/builder.rs:720`. Send one reader per point, and read each suspect before a test.
+- [ ] **A client that pipelines may keep a core for as long as it sends.** Start at `crates/nvs-host/src/block_on.rs:128`. By reading, not run. Write the tests first, and see each one red.
+  - The cause: `hyper` ends its poll after 16 rounds and wakes itself. `block_on` then finds its flag set and polls again at once, however many times in a row. `poll_read` and `poll_write` (`crates/nvs-host/src/net.rs`) read the deadline only where the socket would block, and the check after 16 busy calls (`before_a_busy_call`) is in `read` and `write` alone.
+  - Where a client reaches it: the server's connection (`crates/nvs-server/src/serve.rs:3171`), for answers given at the door with no isolate, such as a CORS preflight or a `503`. The scrape listener of `[metrics]` (`crates/nvs-server/src/prometheus.rs:156`) has it for each `GET`. The push of `crates/nvs-server/src/otlp.rs:620` has the same drive, with the operator's collector at the other end.
+  - A text search for `block_on(` found no other drive on a core. `block_on_yielding` gives the core back at each such wake. The debug viewer (`crates/nvs-cli/src/debug/listen.rs:541`) uses a blocking stream, and whether it runs on a thread of its own was not checked.
+  - The fix that the session chose: count the polls in a row that ended with the drive's own wake and no suspension, and call `yield_turn` at the fourth. Three stay free, because `a_drive_that_wakes_itself_on_its_own_core_writes_no_wake` pins them. `rule:concurrency/one-future-per-connection` and `rule:concurrency/one-permission-per-drive` need the sentence.
+  - The scrape listener also needs `keep_alive(false)` on its `http1::Builder`. Its loop never leaves the phase `Head`, so a connection that never runs dry has no deadline, and the loop reads the drain only between connections. An idle collector also keeps the others out for 10 seconds. It costs a collector one connection per scrape.
+  - Not settled: whether the scrape loop gives the core back between two connections that are both ready. `arrived_or_woken` is at `crates/nvs-server/src/serve.rs:4012`, and the main loop yields at `:4299`.
+  - The tests: in `block_on.rs`, a future that wakes itself until a task beside it ran. In `serve.rs`, one `GET`, many preflights and one more `GET` that all wait in the socket, with a task beside it that must run between the two. In `prometheus.rs`, two pipelined scrapes that get one answer with `Connection: close`. `serve_answers_a_scrape_at_the_metrics_listen_address` (`crates/nvs-cli/src/serve.rs:8350`) has the shape of the last one.
+  - Then the register's row, and an entry with `security: true` and its vector.
+- [ ] **What the reader outside `nvs-stdlib` reported.** Start at `crates/nvs-runtime/src/iso.rs:365`.
+  - Read by the session: on Linux and macOS `jiff` 1.1.0 reads the system's zone files, and not a bundled database as the module doc of `iso.rs` says. Correct that sentence. Known names are cached once each. An unknown name is not cached, and it lists the folder again at most once per TTL, which the reader gives as 5 minutes.
+  - Read by the session: a name of a file there that is no zone, such as `tzdata.zi`, is opened and read at each lookup, under the lock of all zones and on the core. The size of the file bounds each read. No test or measurement was made, so judge whether it is a hole.
+  - Its report alone: a mount that does not compile is not compiled again while its files are the same. Each request reads and hashes the entry file and checks the files of the failed compile. It did not read `describes_the_disk` and `looks` (`crates/nvs-cli/src/script.rs`), so a failure that compiles again each time is not ruled out.
+  - Its report alone: `reactor.rs`, `timer.rs` and `watchdog.rs` have no panic that a client reaches, and each table is emptied. `withdraw`, `ask_to_yield` and `sweep_and_wait` of `watchdog.rs` walk every running request of a core, which `max_in_flight` bounds.
+- [ ] **What nobody has read for the row of `crates/nvs-stdlib/src`.** Start at `vendor/mail-parser/src/parser/builder.rs:720`. Send one reader, and read each suspect before a test.
   - The work of `vendor/mail-parser`: `src/parser`, `src/fields`, `src/view` and `src/decoders/html`, with `crates/nvs-stdlib/src/mail/receive.rs` and `mail/receive/classify.rs`. Ask whether a scan of the rest runs once per part, header, line or token with no charge to `failed_scans`.
-  - Outside `nvs-stdlib`: the compile of a broken `.nvs` file at each request (`crates/nvs-cli/src/serve.rs`), a time zone in a `DateTime` capture and the cache of `jiff`, the scrape listener of `[metrics]`, and `reactor.rs`, `timer.rs` and `watchdog.rs` of `nvs-host`.
-- [ ] **The deepest JSON of `Core\Jwt::verify` on a small stack.** Start at `crates/nvs-stdlib/src/jwt.rs:1752`. The header is parsed before the signature is checked, so the sender chooses its depth.
-  - `the_deepest_header_is_read_on_a_small_stack` (`crates/nvs-stdlib/src/jwe.rs:1420`) is the shape to copy, with `crate::tests::on_the_reserve`. Both call the same reader of `serde_json`, which stops at 128 levels.
+  - For the row itself: about 160 rows of the claim name one file of `nvs-stdlib` each, and all are `guarded`. `crates/nvs-stdlib/tests/allocation_policy.rs` and `deadline_poll.rs` are candidates for guards of the whole folder. Only their heads were read.
+- [x] **The deepest JSON of `Core\Jwt::verify` on a small stack.** Done, as `### State` says.
   - In `queue.rs`, `last_error`, `narrowing` and `last_attempt_error` read columns that Novis writes. A nested one needs somebody who writes to the program's database. By reading, not run.
 
 - [x] **A long elapsed-time format code ends the call of the spreadsheet extension.** Fixed, as `### State` says. A text search found no other width or precision that is a variable in the extensions.
