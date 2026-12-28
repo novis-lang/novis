@@ -552,6 +552,65 @@ fn a_program_that_uses_a_component_written_in_novis_takes_its_manifest() {
     drop(fs::remove_dir_all(&dir));
 }
 
+/// Deletes every program list (`NVSL`) and manifest (`NVSM`) under `dir`, as a store that ran
+/// out of room may, and returns how many it deleted. The lowered parts stay.
+fn forget_programs(dir: &Path) -> usize {
+    /// Where a payload's magic is in an artifact, after the store's header.
+    const MAGIC_AT: usize = 78;
+    let mut gone = 0;
+    for entry in fs::read_dir(dir).expect("the store's folder is read") {
+        let path = entry.expect("an entry of the store is read").path();
+        if path.is_dir() {
+            gone += forget_programs(&path);
+            continue;
+        }
+        let bytes = fs::read(&path).expect("an artifact is read");
+        if matches!(bytes.get(MAGIC_AT..MAGIC_AT + 4), Some(b"NVSL" | b"NVSM")) {
+            fs::remove_file(&path).expect("an artifact is deleted");
+            gone += 1;
+        }
+    }
+    gone
+}
+
+/// Where the store has the lowered parts of a program and lost its list and its manifest, the
+/// next start lowers every file again. That lowering has the facts of every file, a built-in
+/// component's own source included, so `nvs run` prints what its first run printed, and
+/// `nvs test` passes.
+#[test]
+fn a_program_that_uses_a_component_runs_after_the_store_lost_its_list() {
+    let dir = tree("carried-lost", 1);
+    write(
+        &dir,
+        "app.nvs",
+        "<?nvs\nuse Novis\\Intl\\Collator;\n\necho Core\\Str::join(Collator::sort(['b', 'a'], 'en'), ','), \"\\n\";\n",
+    );
+    write(
+        &dir,
+        "collate_test.nvs",
+        "<?nvs\nuse Novis\\Intl\\Collator;\n\nuse Core\\Test;\n\nfinal class CollateTest {\n    #[Test]\n    public function sorts(): void {\n        Test::assertSame(Core\\Str::join(Collator::sort(['b', 'a'], 'en'), ','), 'a,b');\n    }\n}\n",
+    );
+    let data = nvs_repo::scratch_private("warm-carried-lost");
+    for args in [
+        ["run", "--count", "app.nvs"],
+        ["test", "--count", "collate_test.nvs"],
+    ] {
+        let command = args[0];
+        let cold = passes(&dir, &data, &args);
+        assert!(forget_programs(&data) > 0, "{command}: a list to lose");
+        let again = passes(&dir, &data, &args);
+        assert_eq!(whole(&again), "miss", "{command}: the manifest is gone");
+        assert!(
+            compiled(&again, "lowered") > 1,
+            "{command}: every file is lowered again"
+        );
+        if command == "run" {
+            assert_eq!(again.stdout, cold.stdout, "the same output");
+        }
+    }
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// The `nvsx.toml` of the extension `Shop\Geo`, whose Novis source is in `nvs/`.
 const GEO_NVSX_TOML: &str = r#"class = "Shop\\Geo"
 interface = "shop:geo/api"
@@ -668,6 +727,11 @@ fn a_program_that_uses_an_extension_s_novis_source_takes_its_manifest() {
     let again = run();
     assert_eq!(whole(&again), "hit", "the edited run wrote a new manifest");
     assert_eq!(again.stdout, b"mi\n", "the edited output from the manifest");
+    // The store has the lowered parts and no list, so every file is lowered again.
+    assert!(forget_programs(&data) > 0, "the store had a list to lose");
+    let recovered = run();
+    assert_eq!(compiled(&recovered, "lowered"), 2, "every file again");
+    assert_eq!(recovered.stdout, b"mi\n", "the same output with no list");
     drop(fs::remove_dir_all(&dir));
 }
 

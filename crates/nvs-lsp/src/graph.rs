@@ -195,6 +195,15 @@ pub struct Graph {
     /// decoded without them, still encoded. The output has the program rows alone until a
     /// request that wants its facts folds them in ([`check_wanting`](Self::check_wanting)).
     pending: FxHashMap<SourceId, Pending>,
+    /// The encoded facts of each file the last settle freed, for the lowering of the program
+    /// that was checked right before it. A compile settles between its check and its lowering,
+    /// and the settle frees every file with no path, such as a built-in component's source,
+    /// because its id holds for one source map alone. A lowering of the whole program still
+    /// reads that file's facts ([`take_pending_facts`](Self::take_pending_facts)). The next
+    /// check and the next settle clear it, so no later program reads facts under a reused id.
+    ///
+    /// **Cost:** the encoded facts of those files, until the next check.
+    freed_facts: FxHashMap<SourceId, Pending>,
     /// How many files' expression facts were decoded since the graph was made.
     facts_decoded: usize,
     /// Whether each check encodes every file it walks into its record as the walk ends
@@ -701,6 +710,7 @@ impl Graph {
             Option<RecordSink<'_>>,
         ) -> R,
     ) -> R {
+        self.freed_facts.clear();
         // The request that finds the interner doubled starts a rebuild and
         // still checks against the current tables, so it waits for nothing.
         // More parts and outputs than at the last take are files collected or
@@ -1429,15 +1439,19 @@ impl Graph {
         self.facts_decoded
     }
 
-    /// Whether any file of `files` has a kept output whose facts are still encoded.
+    /// Whether any file of `files` has facts that are still encoded, in a kept output or left
+    /// by the settle after its check.
     #[must_use]
     pub fn facts_pending(&self, files: &[&SourceFile]) -> bool {
-        files.iter().any(|src| self.pending.contains_key(&src.id()))
+        files.iter().any(|src| {
+            self.pending.contains_key(&src.id()) || self.freed_facts.contains_key(&src.id())
+        })
     }
 
     /// Decodes the encoded facts of every file of `files` into its kept output, and returns
     /// a copy of each in the files' order, for a caller that lowers the whole program after
-    /// a request that wanted only some files' facts. The caller drops every other handle on
+    /// a request that wanted only some files' facts. A file the settle after that request freed
+    /// has no kept output, so its facts are only returned. The caller drops every other handle on
     /// [`shared_interner`](Self::shared_interner) first, or the interner is copied once.
     /// `None` where one does not decode: its output is dropped, and the next request checks
     /// that file.
@@ -1445,6 +1459,12 @@ impl Graph {
         let mut tables = Vec::new();
         for src in files {
             let id = src.id();
+            if let Some(Pending { facts, named }) = self.freed_facts.remove(&id) {
+                let interner = Arc::make_mut(&mut self.interner);
+                tables.push(ExprTypeTable::decode_facts(&facts, interner, &named)?);
+                self.facts_decoded += 1;
+                continue;
+            }
             if !self.pending.contains_key(&id) {
                 continue;
             }
@@ -1680,7 +1700,8 @@ impl Graph {
 
     /// Frees the parse, the checked output and the recorded reads of every
     /// file `keep` says has left the tree, and the last check's lists
-    /// ([`forget_last_check`](Self::forget_last_check)). The first settle after the
+    /// ([`forget_last_check`](Self::forget_last_check)). Facts of such a file that are still
+    /// encoded stay for the lowering that follows the check, until the next check. The first settle after the
     /// interner was made takes its size as the settled one. A later settle
     /// takes it again only when the tables keep more signature parts and
     /// checked outputs than they did then. That happens when `nvs serve`
@@ -1697,12 +1718,15 @@ impl Graph {
     pub fn settled(&mut self, keep: impl Fn(&Path) -> bool) {
         self.move_to_next();
         self.forget_last_check();
+        self.freed_facts.clear();
         let mut freed = FxHashSet::default();
         for id in self.parses.retain(keep) {
             freed.insert(id);
             self.checks.forget(id);
             self.stored.remove(&id);
-            self.pending.remove(&id);
+            if let Some(pending) = self.pending.remove(&id) {
+                self.freed_facts.insert(id, pending);
+            }
             if self.part_keys.contains_key(&id) {
                 Arc::make_mut(&mut self.part_keys).remove(&id);
             }
