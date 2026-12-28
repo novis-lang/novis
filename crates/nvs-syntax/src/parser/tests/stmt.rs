@@ -695,6 +695,76 @@ fn a_plain_array_literal_statement_is_not_confused_with_destructuring() {
     assert!(matches!(e.kind, ExprKind::ArrayLiteral(_)));
 }
 
+/// The trial of `[...]` at statement start parses no expression. One that did
+/// parsed each body below twice as often as the body around it. The parse asks
+/// `keep_going` once per statement it reads.
+#[test]
+fn nested_array_statements_parse_each_body_once() {
+    let mut value = "1".to_owned();
+    for _ in 0..7 {
+        value = format!("fn(): void => {{ [{value}]; }}");
+    }
+    let src = format!("[{value}];");
+    let mut map = SourceMap::new();
+    let id = map.add("t.nvs", format!("<?nvs {src}"));
+    let mut diags = Diagnostics::new();
+    let mut asked = 0;
+    let mut keep_going = |_: usize| {
+        asked += 1;
+        true
+    };
+    let mut p = Parser::new(map.file(id), &mut diags);
+    p.keep_going = Some(KeepGoing(&mut keep_going));
+    p.parse_all();
+    drop(p);
+    assert!(!diags.has_errors(), "{diags:?}");
+    assert!(asked < 40, "{asked}");
+}
+
+/// The report of a trial that nested too deeply is undone with the trial, so the
+/// statement that is read next has to report it.
+#[test]
+fn an_array_statement_past_the_nesting_limit_says_so() {
+    let depth = MAX_RECURSION_DEPTH as usize + 1;
+    let src = format!("{}1{};", "[".repeat(depth), "]".repeat(depth));
+    let (_, diags) = parse_stmt_with_diags(&src);
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.code == Some(code::E_TOO_DEEPLY_NESTED)),
+        "{diags:?}"
+    );
+}
+
+#[test]
+fn a_destructuring_key_is_any_expression() {
+    for key in [
+        "$row->fn",
+        "$keys[1]",
+        "Key::Name",
+        "\"a {$b['c']}\"",
+        "(fn(): int => 1)()",
+        "match ($a) { 1 => 2, default => 3 }",
+        "yield 1 => 2",
+    ] {
+        for leaf in ["int $x", "[int $x, , string $y]", "inout int $x"] {
+            let s = parse_stmt_ok(&format!("[{key} => {leaf}, 'b' => int $z] = $row;"));
+            let StmtKind::Destructure { target, .. } = s.kind else {
+                panic!("expected a destructure for {key} => {leaf}: {s:?}");
+            };
+            assert_eq!(target.elements.len(), 2);
+            let (DestructureElement::Leaf { key: read, .. }
+            | DestructureElement::Nested { key: read, .. }) = &target.elements[0]
+            else {
+                panic!("expected an element: {target:?}");
+            };
+            assert!(read.is_some(), "{key} => {leaf}");
+        }
+        let s = parse_stmt_ok(&format!("[{key} => 1, 2];"));
+        assert!(matches!(s.kind, StmtKind::Expr(_)), "{s:?}");
+    }
+}
+
 #[test]
 fn global_is_diagnosed_but_still_parses() {
     let (s, diags) = parse_stmt_with_diags("global $a, $b;");

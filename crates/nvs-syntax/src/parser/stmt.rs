@@ -1157,19 +1157,137 @@ impl<'src, 'd> Parser<'src, 'd> {
     }
 
     /// `[...]` at statement start is ambiguous with a plain array-literal
-    /// expression statement (`[1, 2, 3];`, legal if useless) — trial-parse
-    /// the more specific destructuring-target grammar and only keep it if a
-    /// `=` actually follows, exactly the same backtracking shape as
-    /// [`Self::parse_stmt_maybe_local_decl`].
+    /// expression statement (`[1, 2, 3];`, legal if useless). A trial reads the
+    /// more specific destructuring target and is always undone: it says only
+    /// whether a `=` follows the target.
+    ///
+    /// The trial parses no expression. An expression may have an anonymous
+    /// function with more `[...]` statements, so a trial that parsed one would
+    /// double the work at each level of nesting.
     pub(super) fn parse_stmt_maybe_destructure(&mut self, start: Span) -> Stmt {
-        let cp = self.checkpoint();
-        let target = self.parse_destructure_target();
-        if !self.at(TokenKind::Equals) {
-            self.restore(cp);
+        // A parse that is past the nesting limit reads the rest token by token,
+        // and a trial at each token would read the file again.
+        if self.depth_exceeded {
             return self.parse_expr_statement(start);
         }
-        self.commit(cp);
+        let cp = self.checkpoint();
+        let is_target = self.skip_destructure_target();
+        self.restore(cp);
+        if !is_target {
+            return self.parse_expr_statement(start);
+        }
+        let target = self.parse_destructure_target();
         self.finish_destructure_stmt(start, target)
+    }
+
+    /// Reads one destructuring target as [`Self::parse_destructure_target`]
+    /// does, with each key passed over by its tokens alone, and whether a `=`
+    /// follows it. Nested targets are counted and not recursed into.
+    fn skip_destructure_target(&mut self) -> bool {
+        let mut open = 0usize;
+        loop {
+            // Here an element starts.
+            self.skip_destructure_key();
+            if self.eat(TokenKind::LBracket).is_some() {
+                open += 1;
+                continue;
+            }
+            if !matches!(
+                self.peek().kind,
+                TokenKind::Comma | TokenKind::RBracket | TokenKind::Eof
+            ) {
+                self.eat_keyword(Keyword::Inout);
+                if self.can_start_type() {
+                    self.parse_type();
+                }
+                self.eat(TokenKind::Amp);
+                self.eat(TokenKind::Variable);
+            }
+            // Here it ends, and so does each target it is the last element of.
+            while open > 0 && self.eat(TokenKind::RBracket).is_some() {
+                open -= 1;
+            }
+            if open == 0 || self.eat(TokenKind::Comma).is_none() {
+                return self.at(TokenKind::Equals);
+            }
+        }
+    }
+
+    /// Whether the element at the cursor has a `key =>`. The cursor is after the
+    /// `=>` then, and it has not moved where there is none.
+    ///
+    /// It reads tokens and builds nothing. The `=>` of a key is outside every
+    /// bracket, and is not the one that an `fn` or a `yield` in the key takes.
+    /// [`BROKEN_KEY_SCANS`](super::BROKEN_KEY_SCANS) bounds the searches that
+    /// find no end.
+    fn skip_destructure_key(&mut self) -> bool {
+        if self.broken_key_scans == super::BROKEN_KEY_SCANS
+            || matches!(
+                self.peek().kind,
+                TokenKind::LBracket | TokenKind::Comma | TokenKind::RBracket
+            )
+        {
+            return false;
+        }
+        let cp = self.checkpoint();
+        let found = self.skip_past_key_arrow();
+        if found {
+            self.commit(cp);
+        } else {
+            self.restore(cp);
+        }
+        found
+    }
+
+    /// [`Self::skip_destructure_key`]'s loop, which leaves the cursor wherever
+    /// the answer was found.
+    fn skip_past_key_arrow(&mut self) -> bool {
+        let mut open = 0usize;
+        let mut arrows_taken = 0usize;
+        let mut names_a_member = false;
+        loop {
+            let kind = self.bump().kind;
+            match kind {
+                TokenKind::Eof => {
+                    self.broken_key_scans += 1;
+                    return false;
+                }
+                TokenKind::LParen
+                | TokenKind::LBracket
+                | TokenKind::LBrace
+                | TokenKind::AttributeOpen
+                | TokenKind::ComplexInterpOpen
+                | TokenKind::HtmlTemplateEchoOpen => open += 1,
+                TokenKind::RParen
+                | TokenKind::RBracket
+                | TokenKind::RBrace
+                | TokenKind::ComplexInterpClose
+                | TokenKind::HtmlTemplateEchoClose => {
+                    if open == 0 {
+                        return false;
+                    }
+                    open -= 1;
+                }
+                TokenKind::Comma | TokenKind::Semicolon if open == 0 => return false,
+                // `$a->fn` names a member.
+                TokenKind::Keyword(Keyword::Fn | Keyword::Yield)
+                    if open == 0 && !names_a_member =>
+                {
+                    arrows_taken += 1;
+                }
+                TokenKind::FatArrow if open == 0 => {
+                    if arrows_taken == 0 {
+                        return true;
+                    }
+                    arrows_taken -= 1;
+                }
+                _ => {}
+            }
+            names_a_member = matches!(
+                kind,
+                TokenKind::Arrow | TokenKind::NullsafeArrow | TokenKind::DoubleColon
+            );
+        }
     }
 
     pub(super) fn finish_destructure_stmt(
@@ -1227,22 +1345,19 @@ impl<'src, 'd> Parser<'src, 'd> {
         elements
     }
 
-    /// An optional `(string-literal | expr) '=>'` key. `[` never starts a key
-    /// (an array cannot be a destructuring key), so it is excluded up front;
-    /// otherwise a checkpointed trial parse decides — the same reasoning as
-    /// [`Self::parse_stmt_maybe_local_decl`], now nested one level deeper.
+    /// An optional `(string-literal | expr) '=>'` key.
+    /// [`Self::skip_destructure_key`] says whether there is one, so the
+    /// expression is parsed once.
     pub(super) fn parse_destructure_key(&mut self) -> Option<Expr> {
-        if self.at(TokenKind::LBracket) {
+        let cp = self.checkpoint();
+        let has_key = self.skip_destructure_key();
+        self.restore(cp);
+        if !has_key {
             return None;
         }
-        let cp = self.checkpoint();
         let key = self.parse_expr();
-        if self.eat(TokenKind::FatArrow).is_some() {
-            self.commit(cp);
-            return Some(key);
-        }
-        self.restore(cp);
-        None
+        self.expect(TokenKind::FatArrow, "`=>`");
+        Some(key)
     }
 
     pub(super) fn parse_destructure_element(&mut self) -> DestructureElement {

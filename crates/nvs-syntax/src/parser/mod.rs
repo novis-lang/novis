@@ -117,9 +117,9 @@ pub struct Parser<'src, 'd> {
     /// the same physical call stack. See [`Self::enter_recursive`].
     depth: u32,
     /// Set once [`Self::enter_recursive`] first refuses to recurse further,
-    /// and never cleared — see that method's docs for why staying tripped
-    /// for the rest of this parse (rather than only refusing *this*
-    /// recursion) is the part that actually keeps pathological input to
+    /// and cleared only where [`Self::restore`] undoes the trial that set it.
+    /// That method's docs say why staying tripped for the rest of this parse
+    /// (rather than only refusing *this* recursion) is the part that actually keeps pathological input to
     /// bounded total work, not just bounded stack depth.
     depth_exceeded: bool,
     /// Where every `///` run that found a declaration begins — the offset of
@@ -186,6 +186,9 @@ pub struct Parser<'src, 'd> {
     /// How many checkpoints are neither restored nor committed. An error
     /// reported while one is open may still be undone.
     open_checkpoints: u32,
+    /// How many searches for the `=>` of a destructuring key ran to the end of
+    /// the file, up to [`BROKEN_KEY_SCANS`].
+    broken_key_scans: u32,
     /// How many tokens [`Self::fill`] reads before it asks
     /// [`Self::keep_going`] again.
     until_poll: u32,
@@ -279,6 +282,12 @@ const TOKENS_PER_POLL: u32 = 1024;
 /// on `nvs_host::on_deep_stack`, so no build overflows there.
 const MAX_RECURSION_DEPTH: u32 = 96;
 
+/// How many searches for the `=>` of a destructuring key may run to the end of the
+/// file. Each one means a bracket that nothing closes, so the file has an error, and a
+/// search per statement would read the rest of the file once per statement. After this
+/// many, no element has a key.
+const BROKEN_KEY_SCANS: u32 = 16;
+
 /// A saved parser position, for the three places this parser backtracks:
 /// grammar that is genuinely ambiguous on a token prefix alone (a
 /// type-then-`$name` local declaration versus an ordinary expression
@@ -303,6 +312,11 @@ struct Checkpoint {
     /// inside an expression — leaves none of its members' modifiers behind
     /// when it is undone.
     modifiers_len: usize,
+    /// [`Parser::depth`] and [`Parser::depth_exceeded`]. The report of a trial
+    /// that nested too deeply is undone with it, so the flag is undone too, and
+    /// the production that is read next reports for itself.
+    depth: u32,
+    depth_exceeded: bool,
 }
 
 impl<'src, 'd> Parser<'src, 'd> {
@@ -334,6 +348,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             stopped: false,
             failed: false,
             open_checkpoints: 0,
+            broken_key_scans: 0,
             until_poll: TOKENS_PER_POLL,
             open_args: Vec::new(),
             open_stmts: Vec::new(),
@@ -905,6 +920,8 @@ impl<'src, 'd> Parser<'src, 'd> {
             diags_len: self.diags.len(),
             trivia_len,
             modifiers_len: self.modifiers.as_ref().map_or(0, ModifierRuns::len),
+            depth: self.depth,
+            depth_exceeded: self.depth_exceeded,
         }
     }
 
@@ -920,6 +937,8 @@ impl<'src, 'd> Parser<'src, 'd> {
         self.spare_marks.push((spare, lookahead));
         self.last_span = cp.last_span;
         self.diags.truncate(cp.diags_len);
+        self.depth = cp.depth;
+        self.depth_exceeded = cp.depth_exceeded;
         if let Some(runs) = self.modifiers.as_mut() {
             runs.truncate(cp.modifiers_len);
         }

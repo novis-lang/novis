@@ -73,9 +73,12 @@ enum Mode {
     /// (`rule:core-classes/html-template`).
     HtmlTemplate { start: BytePos },
     /// Inside a heredoc/nowdoc body, between its open and close delimiters.
-    /// `interpolation` is false for a nowdoc (`<<<'LABEL'`).
+    /// `interpolation` is false for a nowdoc (`<<<'LABEL'`). The label is
+    /// the text from `label_start` to `label_end`, read from the source each
+    /// time, because every segment and every [`LexerMark`] would copy it.
     Heredoc {
-        label: String,
+        label_start: BytePos,
+        label_end: BytePos,
         interpolation: bool,
         start: BytePos,
     },
@@ -1446,7 +1449,7 @@ impl<'a> Lexer<'a> {
         while self.peek().is_some_and(Self::is_ident_continue) {
             self.bump();
         }
-        let label = self.text[label_start as usize..self.pos as usize].to_string();
+        let label_end = self.pos;
 
         if let Some(q) = quote {
             if self.peek() == Some(q) {
@@ -1500,7 +1503,8 @@ impl<'a> Lexer<'a> {
         };
         self.push(open_kind, self.mk_span(start, self.pos));
         self.modes.push(Mode::Heredoc {
-            label,
+            label_start,
+            label_end,
             interpolation,
             start,
         });
@@ -1539,29 +1543,31 @@ impl<'a> Lexer<'a> {
         // scan itself -- segments, `{$` holes, simple `$name`, escapes -- is
         // one scan, which is the whole of `rule:core-classes/html-template`'s
         // lexing.
+        let text = self.text;
         let (delimiter, interpolation, label) = match self.modes.last() {
-            Some(Mode::DoubleQuoted { .. }) => (
-                Some(('"', TokenKind::DoubleQuoteClose)),
-                true,
-                String::new(),
-            ),
-            Some(Mode::HtmlTemplate { .. }) => (
-                Some(('`', TokenKind::HtmlTemplateClose)),
-                true,
-                String::new(),
-            ),
+            Some(Mode::DoubleQuoted { .. }) => (Some(('"', TokenKind::DoubleQuoteClose)), true, ""),
+            Some(Mode::HtmlTemplate { .. }) => {
+                (Some(('`', TokenKind::HtmlTemplateClose)), true, "")
+            }
             Some(Mode::Heredoc {
-                label,
+                label_start,
+                label_end,
                 interpolation,
                 ..
-            }) => (None, *interpolation, label.clone()),
+            }) => (
+                None,
+                *interpolation,
+                &text[*label_start as usize..*label_end as usize],
+            ),
             _ => unreachable!("lex_quoted_body called outside a string/heredoc/html template mode"),
         };
         let is_heredoc = delimiter.is_none();
         let is_template = matches!(delimiter, Some(('`', _)));
 
-        if is_heredoc && self.heredoc_terminator_here(&label) {
-            let span = self.consume_heredoc_terminator(&label);
+        // A segment may start in the middle of a line, after a hole. The label
+        // is text there.
+        if is_heredoc && self.at_line_start() && self.heredoc_terminator_here(label) {
+            let span = self.consume_heredoc_terminator(label);
             self.push(TokenKind::HeredocClose, span);
             self.modes.pop();
             return;
@@ -1617,7 +1623,7 @@ impl<'a> Lexer<'a> {
             if self.eof() {
                 break;
             }
-            if is_heredoc && self.at_line_start() && self.heredoc_terminator_here(&label) {
+            if is_heredoc && self.at_line_start() && self.heredoc_terminator_here(label) {
                 break;
             }
             if let Some((closer, _)) = delimiter
@@ -2811,6 +2817,20 @@ mod tests {
                 Eof,
             ]
         );
+    }
+
+    #[test]
+    fn a_heredoc_label_after_a_hole_is_text() {
+        for line in ["$name EOT; and more", "{$name}EOT", "$name\tEOT"] {
+            let src = format!("<?nvs $s = <<<EOT\n{line}\nEOT;\n");
+            let kinds = kinds_ok(&src);
+            let closes = kinds.iter().filter(|kind| **kind == HeredocClose).count();
+            assert_eq!(closes, 1, "{src}");
+            assert!(
+                kinds.ends_with(&[StringPart, HeredocClose, Semicolon, Eof]),
+                "{src}: {kinds:?}"
+            );
+        }
     }
 
     #[test]

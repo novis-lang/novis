@@ -2384,11 +2384,7 @@ From the session of the three copies of `nvs-stdlib`:
   - The search for the cause is done. By a text search, each pool gets its key from `Ticket`, which has the number. `Core\Imap` has no pool, and `queue/bell.rs` has no connection.
 - **The column names of a database result, and the SQL text that SQLite runs, ask for their memory now** (5bf7b8a4c8). It is no security fix. What ran and what did not is in § *The record for the full gate*.
 
-## Handoff
-
-### State
-
-Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+**What the session of `nvs-render` and the lexer left:**
 
 - **`crates/nvs-render` is read for work and copies that grow with the input.** One bug was found and fixed: the HTML of a dump built each array key as a
   whole quoted text with no ask. One key of 768 KiB went 6 MB past the limit. `[debug] inline` is off in production, so the entry has no vector.
@@ -2398,7 +2394,22 @@ Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No deci
   - One `Explore` searched for the cause, a `format!` of a whole text with no ask, mostly by text. The session read two of its hits, and neither is a hole: `LONGEST_PATH` (4,096 bytes) bounds the
     paths of `file_transfer/`, and the lease keys of `cache.rs` are the operator's. Its lists were cut, so most of `db/`, `ldap/`, `imap/`, `mail/`, `markdown/` and `json/` was not searched.
     Not opened by the session: `nvs_trace_push` (`crates/nvs-runtime/src/throwable.rs:1685`), and the `Host` header that `crates/nvs-server/src/serve.rs:948` escapes, which the size of the head bounds.
-- **The lexer and `string_lit.rs` of `nvs-syntax` are read outside their tests, except most of `lex_operator`.** One place is quadratic, and it is the first item of `### Next`. The rest is linear by reading, and nobody doubted it.
+- **The lexer and `string_lit.rs` of `nvs-syntax` are read outside their tests, except most of `lex_operator`.** One place was quadratic, the label of a heredoc, and it is fixed. The rest is linear by reading, and nobody doubted it.
+
+## Handoff
+
+### State
+
+Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+
+- **The statement parser of `nvs-syntax` parses each nested `[...]` statement once.** A trial parsed the whole text of an array statement and was undone, so each level of nesting doubled the work. On the
+  release binary of December 27, 20,000 statements took 0.11 s with no nesting and 0.65 s at 6 levels. By reading, `cpu_time` ends it in `Core\Ast::parse`, so it is a bug and no hole.
+  - The trial (`skip_destructure_target`, `crates/nvs-syntax/src/parser/stmt.rs`) reads a key by its tokens alone now. At most 16 searches for a key may run to the end of a broken file.
+  - An undone trial also gives back the nesting depth. Before, a statement such as 100 nested `[` said "expected `;`" and not that it is nested too deeply.
+- **A heredoc keeps its label as a place in the source**, so a segment copies nothing. A label after a variable or a `{$x}` in the middle of a line is text now. Before, `hi $n EOT;` closed the heredoc there.
+- What ran: `nested_array_statements_parse_each_body_once`, `an_array_statement_past_the_nesting_limit_says_so`, `a_destructuring_key_is_any_expression` and `a_heredoc_label_after_a_hole_is_text` by name, and
+  about 19 older tests of heredocs and arrays before a last edit of one test. All are green, and so is clippy. The new tests were not run on the old code. The heredoc and nesting errors were seen on the release binary.
+  Not run: the other tests of `nvs-syntax`, `nvs-fmt` and the conformance cases of destructuring. None is known to be red. The two entries in `changes.json` name no feature, and `bun nv site --check changes` did not run.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print. The fixes of the sessions before are there too.
 
@@ -2417,12 +2428,12 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the label of a heredoc, `crates/nvs-syntax/src/lexer.rs:1557`. Then the parser of `nvs-syntax`, from `crates/nvs-syntax/src/parser/mod.rs:350` on, and the row of `nvs-server`, whose items are further down.
+**Take first:** the loops of the parser that are not read, from `crates/nvs-syntax/src/parser/decl.rs:1545` on. Then the row of `nvs-server`, whose items are further down.
 
-- [ ] **Each segment of a heredoc copies its label.** `lex_quoted_body` clones the `String` of `Mode::Heredoc` (`crates/nvs-syntax/src/lexer.rs:78`) once per segment, and each mark of the parser clones it too.
-  So a long label and many `$a` cost their product. `Core\Ast::parse` reads a program's text this way. By reading, it asks the deadline every 1,024 tokens (`TOKENS_PER_POLL`), so `cpu_time` ends it, and it is a bug and no hole. Not run.
-  - The fix: keep the label as its start and end in the source, and read it from `self.text`, which borrows nothing from the lexer. It copies nothing then.
-- [ ] **The parser of `nvs-syntax`, from `crates/nvs-syntax/src/parser/mod.rs:350` on.** Only the names of its fields were seen. Look for a trial that is undone inside another trial, because each one reads its tokens again.
+- [ ] **The loops of the parser of `nvs-syntax` that were seen as one line each.** Start at `crates/nvs-syntax/src/parser/decl.rs:1545`. The trials are done: the ones left read a type alone, and `ty.rs` parses no expression. `mod.rs` 350 to 1120 is read, and nobody doubted it.
+  - First suspect: `member.doc = Some(doc.clone())` (`crates/nvs-syntax/src/parser/decl.rs:1545`) copies the doc comment once per constant of a declaration, so many lines and many constants cost their product. Not run.
+  - Each may walk a list once per entry: `decl.rs` 266, 1272, 2027, 2055, 2398 and 2417, and the parameters in `expr.rs:2070` and `:2090`.
+  - `at_shape_typed_local` (`stmt.rs:92`) has a bound on its scan.
 
 - [x] **The lines of one FTP reply have no bound.** Fixed, as § *The record for the full gate* says.
 

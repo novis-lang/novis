@@ -3,6 +3,20 @@
     {
       "kind": "fixed",
       "features": [
+        "lang:types/values-written-in-the-code"
+      ],
+      "text": "The label of a heredoc now ends the text only at the start of a line, after optional spaces. Before, a label directly after a variable in the middle of a line also ended the text."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "lang:expressions/arrays-in-expressions"
+      ],
+      "text": "A statement that starts with `[` and has many nested functions with such statements now compiles faster. An array that is nested too deeply now reports that as the error."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "Core\\Debug::dump"
       ],
       "text": "A dump that `[debug] inline` adds to a page now stops at the `memory` limit when an array has a very long key. Before, such a key could use several times its own size more than the limit allows."
