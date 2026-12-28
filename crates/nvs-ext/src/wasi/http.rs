@@ -18,9 +18,10 @@
 //!   before the guest sees the response. While the body is still open, the response is not ready
 //!   and its pollable is: a guest polling it in a loop without finishing the body spins until its
 //!   CPU limit. A body dropped without `finish`, or finished with trailers, fails the request.
-//! - **Every byte the host keeps for a guest is charged to its request** ([`Budget::charge`]) until
-//!   the guest drops what holds it: header lists, the request's body and the response's body. A
-//!   guest cannot grow host memory past its request's cap by cloning a header list in a loop.
+//! - **Every byte the host keeps for a guest counts for its request** until the guest drops what
+//!   holds it: header lists, the request's body and the response's body. The request's allocator
+//!   counts them, and each copy and each larger block of a list is asked for before it is made. The
+//!   ask counts the entries of a list too, because a header with no value still takes one.
 //! - **The authority is strict.** It is a host of letters, digits, `-` and `.`, or a bracketed IPv6
 //!   address, then an optional port: no user information, and nothing a second URL parser could
 //!   read as another host. The scheme defaults to `https`, and the path to `/`.
@@ -85,6 +86,41 @@ fn afford(budget: &dyn Budget, what: &'static str, bytes: usize) -> wasmtime::Re
     crate::call::afford(budget, what, u64::try_from(bytes).unwrap_or(u64::MAX))
 }
 
+/// The bytes of the block `list` moves to when it takes `more` entries, or `0` while it has room
+/// for them. The old block is there too until the entries have moved.
+fn block<T>(list: &Vec<T>, more: usize) -> usize {
+    let needed = list.len().saturating_add(more);
+    if needed <= list.capacity() {
+        return 0;
+    }
+    needed
+        .max(list.capacity().saturating_mul(2))
+        .saturating_mul(size_of::<T>())
+}
+
+/// A copy of `entries`, asked for with the room its entries take beside their texts.
+fn copied(
+    budget: &dyn Budget,
+    entries: &[(String, Vec<u8>)],
+) -> wasmtime::Result<Vec<(String, Vec<u8>)>> {
+    let texts: usize = entries
+        .iter()
+        .map(|(name, value)| name.len() + value.len())
+        .sum();
+    afford(budget, "a header list", size_of_val(entries) + texts)?;
+    Ok(entries.to_vec())
+}
+
+/// A copy of `text`, asked for before it is made.
+fn copied_text(
+    budget: &dyn Budget,
+    what: &'static str,
+    text: Option<&str>,
+) -> wasmtime::Result<Option<String>> {
+    afford(budget, what, text.map_or(0, str::len))?;
+    Ok(text.map(str::to_owned))
+}
+
 /// A header list: names lower-case, values checked, in the order they were written.
 pub struct Fields {
     entries: Vec<(String, Vec<u8>)>,
@@ -93,34 +129,41 @@ pub struct Fields {
 }
 
 impl Fields {
-    /// Appends `value` under `name`.
-    fn append(&mut self, name: &str, value: Vec<u8>) -> wasmtime::Result<Result<(), HeaderError>> {
+    /// Appends `value` under `name`. Both move into the list, so only the list's block is asked for.
+    fn append(
+        &mut self,
+        mut name: String,
+        value: Vec<u8>,
+    ) -> wasmtime::Result<Result<(), HeaderError>> {
         if !self.mutable {
             return Ok(Err(HeaderError::Immutable));
         }
-        if !token(name) || !field_value(&value) {
+        if !token(&name) || !field_value(&value) {
             return Ok(Err(HeaderError::InvalidSyntax));
         }
-        self.charged(name.len() + value.len())?;
-        self.entries.push((name.to_ascii_lowercase(), value));
+        self.charged(block(&self.entries, 1))?;
+        name.make_ascii_lowercase();
+        self.entries.push((name, value));
         Ok(Ok(()))
     }
 
-    /// Replaces every value under `name` with `values`.
+    /// Replaces every value under `name` with `values`. The values move into the list, and each
+    /// takes a copy of the name.
     fn set(
         &mut self,
-        name: &str,
+        mut name: String,
         values: Vec<Vec<u8>>,
     ) -> wasmtime::Result<Result<(), HeaderError>> {
         if !self.mutable {
             return Ok(Err(HeaderError::Immutable));
         }
-        if !token(name) || !values.iter().all(|value| field_value(value)) {
+        if !token(&name) || !values.iter().all(|value| field_value(value)) {
             return Ok(Err(HeaderError::InvalidSyntax));
         }
-        self.charged(values.iter().map(|value| name.len() + value.len()).sum())?;
-        let name = name.to_ascii_lowercase();
+        name.make_ascii_lowercase();
         self.entries.retain(|(held, _)| *held != name);
+        let names = name.len().saturating_mul(values.len());
+        self.charged(block(&self.entries, values.len()).saturating_add(names))?;
         self.entries
             .extend(values.into_iter().map(|value| (name.clone(), value)));
         Ok(Ok(()))
@@ -254,8 +297,12 @@ impl OutputStream for BodyWriter {
         if !matches!(body.state, Sending::Open) {
             return Err(StreamError::Closed);
         }
-        afford(&*body.budget, "a request body", bytes.len())
-            .map_err(StreamError::LastOperationFailed)?;
+        afford(
+            &*body.budget,
+            "a request body",
+            block(&body.bytes, bytes.len()),
+        )
+        .map_err(StreamError::LastOperationFailed)?;
         body.bytes.extend_from_slice(&bytes);
         Ok(())
     }
@@ -405,18 +452,13 @@ impl Pollable for FutureTrailers {
 }
 
 impl Context {
-    /// A header list holding `entries`, refused when the request has less memory left than
-    /// `entries` take.
+    /// A header list with `entries`, which move into it. So nothing is asked for here, and a caller
+    /// that copies them asks in [`copied`].
     fn fields(
         &mut self,
         entries: Vec<(String, Vec<u8>)>,
         mutable: bool,
     ) -> wasmtime::Result<Resource<Fields>> {
-        let size = entries
-            .iter()
-            .map(|(name, value)| name.len() + value.len())
-            .sum();
-        afford(&*self.budget, "a header list", size)?;
         Ok(self.table.push(Fields {
             entries,
             mutable,
@@ -439,40 +481,50 @@ impl Context {
         })
     }
 
-    /// The request `request` is sent as, or the code `handle` returns when it may not be sent.
-    fn outgoing(&self, request: &OutgoingRequest) -> Result<Outgoing, ErrorCode> {
+    /// The request `request` is sent as, or the code `handle` returns when it may not be sent. The
+    /// texts of its headers move, and its URL and the list of its headers are asked for.
+    fn outgoing(&self, request: OutgoingRequest) -> wasmtime::Result<Result<Outgoing, ErrorCode>> {
         let scheme = match &request.scheme {
             None | Some(Scheme::Https) => "https",
             Some(Scheme::Http) => "http",
-            Some(Scheme::Other(_)) => return Err(ErrorCode::HttpRequestUriInvalid),
+            Some(Scheme::Other(_)) => return Ok(Err(ErrorCode::HttpRequestUriInvalid)),
         };
-        let authority = request
-            .authority
-            .as_deref()
-            .ok_or(ErrorCode::HttpRequestUriInvalid)?;
-        let host = host(authority).ok_or(ErrorCode::HttpRequestUriInvalid)?;
+        let Some(authority) = request.authority.as_deref() else {
+            return Ok(Err(ErrorCode::HttpRequestUriInvalid));
+        };
+        let Some(host) = host(authority) else {
+            return Ok(Err(ErrorCode::HttpRequestUriInvalid));
+        };
         if !self
             .connect
             .iter()
             .any(|granted| granted.eq_ignore_ascii_case(host))
         {
-            return Err(ErrorCode::HttpRequestDenied);
+            return Ok(Err(ErrorCode::HttpRequestDenied));
         }
         let path = request.path.as_deref().unwrap_or("/");
-        let headers = request
-            .headers
-            .entries
-            .iter()
-            .filter(|(name, _)| !FRAMING.contains(&name.as_str()))
-            .map(|(name, value)| (name.clone(), String::from_utf8_lossy(value).into_owned()))
-            .collect();
-        Ok(Outgoing {
-            method: method_name(&request.method).to_owned(),
-            url: format!("{scheme}://{authority}{path}"),
+        let method = method_name(&request.method);
+        let entries = request.headers.entries;
+        let texts = [method, scheme, "://", authority, path];
+        let size = texts.iter().map(|text| text.len()).sum::<usize>()
+            + entries.len() * size_of::<(String, String)>();
+        afford(&*self.budget, "a request", size)?;
+        let mut headers = Vec::with_capacity(entries.len());
+        for (name, value) in entries {
+            if FRAMING.contains(&name.as_str()) {
+                continue;
+            }
+            let value = String::from_utf8(value)
+                .map_err(|_| wasmtime::Error::msg("a header value is not UTF-8"))?;
+            headers.push((name, value));
+        }
+        Ok(Ok(Outgoing {
+            method: method.to_owned(),
+            url: [scheme, "://", authority, path].concat(),
             headers,
             body: None,
             connect: self.connect.clone(),
-        })
+        }))
     }
 }
 
@@ -493,7 +545,7 @@ impl types::HostFields for Context {
 
     fn from_list(
         &mut self,
-        entries: Vec<(String, Vec<u8>)>,
+        mut entries: Vec<(String, Vec<u8>)>,
     ) -> wasmtime::Result<Result<Resource<Fields>, HeaderError>> {
         if !entries
             .iter()
@@ -501,27 +553,39 @@ impl types::HostFields for Context {
         {
             return Ok(Err(HeaderError::InvalidSyntax));
         }
-        let entries = entries
-            .into_iter()
-            .map(|(name, value)| (name.to_ascii_lowercase(), value))
-            .collect();
+        for (name, _) in &mut entries {
+            name.make_ascii_lowercase();
+        }
         Ok(Ok(self.fields(entries, true)?))
     }
 
-    fn get(&mut self, fields: Resource<Fields>, name: String) -> wasmtime::Result<Vec<Vec<u8>>> {
-        let name = name.to_ascii_lowercase();
-        Ok(self
-            .table
-            .get(&fields)?
-            .entries
-            .iter()
-            .filter(|(held, _)| *held == name)
-            .map(|(_, value)| value.clone())
-            .collect())
+    fn get(
+        &mut self,
+        fields: Resource<Fields>,
+        mut name: String,
+    ) -> wasmtime::Result<Vec<Vec<u8>>> {
+        name.make_ascii_lowercase();
+        let entries = &self.table.get(&fields)?.entries;
+        let under = || {
+            entries
+                .iter()
+                .filter(|(held, _)| *held == name)
+                .map(|(_, value)| value)
+        };
+        let count = under().count();
+        let texts: usize = under().map(Vec::len).sum();
+        afford(
+            &*self.budget,
+            "the values of a header",
+            count * size_of::<Vec<u8>>() + texts,
+        )?;
+        let mut values = Vec::with_capacity(count);
+        values.extend(under().cloned());
+        Ok(values)
     }
 
-    fn has(&mut self, fields: Resource<Fields>, name: String) -> wasmtime::Result<bool> {
-        let name = name.to_ascii_lowercase();
+    fn has(&mut self, fields: Resource<Fields>, mut name: String) -> wasmtime::Result<bool> {
+        name.make_ascii_lowercase();
         Ok(self
             .table
             .get(&fields)?
@@ -536,7 +600,7 @@ impl types::HostFields for Context {
         name: String,
         values: Vec<Vec<u8>>,
     ) -> wasmtime::Result<Result<(), HeaderError>> {
-        self.table.get_mut(&fields)?.set(&name, values)
+        self.table.get_mut(&fields)?.set(name, values)
     }
 
     fn delete(
@@ -544,7 +608,7 @@ impl types::HostFields for Context {
         fields: Resource<Fields>,
         name: String,
     ) -> wasmtime::Result<Result<(), HeaderError>> {
-        self.table.get_mut(&fields)?.set(&name, Vec::new())
+        self.table.get_mut(&fields)?.set(name, Vec::new())
     }
 
     fn append(
@@ -553,15 +617,15 @@ impl types::HostFields for Context {
         name: String,
         value: Vec<u8>,
     ) -> wasmtime::Result<Result<(), HeaderError>> {
-        self.table.get_mut(&fields)?.append(&name, value)
+        self.table.get_mut(&fields)?.append(name, value)
     }
 
     fn entries(&mut self, fields: Resource<Fields>) -> wasmtime::Result<Vec<(String, Vec<u8>)>> {
-        Ok(self.table.get(&fields)?.entries.clone())
+        copied(&*self.budget, &self.table.get(&fields)?.entries)
     }
 
     fn clone(&mut self, fields: Resource<Fields>) -> wasmtime::Result<Resource<Fields>> {
-        let entries = self.table.get(&fields)?.entries.clone();
+        let entries = copied(&*self.budget, &self.table.get(&fields)?.entries)?;
         self.fields(entries, true)
     }
 
@@ -639,7 +703,11 @@ impl types::HostOutgoingRequest for Context {
     }
 
     fn method(&mut self, request: Resource<OutgoingRequest>) -> wasmtime::Result<Method> {
-        Ok(self.table.get(&request)?.method.clone())
+        let method = &self.table.get(&request)?.method;
+        if let Method::Other(name) = method {
+            afford(&*self.budget, "a method", name.len())?;
+        }
+        Ok(method.clone())
     }
 
     fn set_method(
@@ -660,7 +728,8 @@ impl types::HostOutgoingRequest for Context {
         &mut self,
         request: Resource<OutgoingRequest>,
     ) -> wasmtime::Result<Option<String>> {
-        Ok(self.table.get(&request)?.path.clone())
+        let path = self.table.get(&request)?.path.as_deref();
+        copied_text(&*self.budget, "a path", path)
     }
 
     fn set_path_with_query(
@@ -695,7 +764,8 @@ impl types::HostOutgoingRequest for Context {
         &mut self,
         request: Resource<OutgoingRequest>,
     ) -> wasmtime::Result<Option<String>> {
-        Ok(self.table.get(&request)?.authority.clone())
+        let authority = self.table.get(&request)?.authority.as_deref();
+        copied_text(&*self.budget, "an authority", authority)
     }
 
     fn set_authority(
@@ -717,7 +787,7 @@ impl types::HostOutgoingRequest for Context {
         &mut self,
         request: Resource<OutgoingRequest>,
     ) -> wasmtime::Result<Resource<Fields>> {
-        let entries = self.table.get(&request)?.headers.entries.clone();
+        let entries = copied(&*self.budget, &self.table.get(&request)?.headers.entries)?;
         self.fields(entries, false)
     }
 
@@ -821,7 +891,7 @@ impl types::HostIncomingResponse for Context {
         &mut self,
         response: Resource<IncomingResponse>,
     ) -> wasmtime::Result<Resource<Fields>> {
-        let entries = self.table.get(&response)?.headers.clone();
+        let entries = copied(&*self.budget, &self.table.get(&response)?.headers)?;
         self.fields(entries, false)
     }
 
@@ -922,7 +992,7 @@ impl types::HostOutgoingResponse for Context {
         &mut self,
         response: Resource<OutgoingResponse>,
     ) -> wasmtime::Result<Resource<Fields>> {
-        let entries = self.table.get(&response)?.headers.entries.clone();
+        let entries = copied(&*self.budget, &self.table.get(&response)?.headers.entries)?;
         self.fields(entries, false)
     }
 
@@ -1030,15 +1100,202 @@ impl outgoing_handler::Host for Context {
         if let Some(options) = options {
             self.table.delete(options)?;
         }
-        let outgoing = match self.outgoing(&request) {
+        let body = request.body.clone();
+        let outgoing = match self.outgoing(request)? {
             Ok(outgoing) => outgoing,
             Err(code) => return Ok(Err(code)),
         };
         Ok(Ok(self.table.push(FutureIncomingResponse {
             state: Response::Waiting(outgoing),
-            body: request.body.clone(),
+            body,
             budget: Arc::clone(&self.budget),
             channel: Arc::clone(&self.channel),
         })?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use wasmtime::component::Resource;
+    use wasmtime_wasi_io::bytes::Bytes;
+    use wasmtime_wasi_io::streams::{OutputStream, StreamError};
+
+    use super::super::{Context, PERMIT};
+    use super::types::{
+        HostFields, HostIncomingResponse, HostOutgoingRequest, HostOutgoingResponse, Method,
+    };
+    use super::{
+        BodyWriter, Fields, IncomingResponse, OutgoingRequest, Response, outgoing_handler,
+    };
+    use crate::call::Meter;
+    use crate::grants::Effective;
+
+    /// The memory limit of each request here.
+    const LIMIT: usize = 1024 * 1024;
+
+    /// Headers whose texts fit in [`LIMIT`] and whose entries do not.
+    const MANY: usize = 100_000;
+
+    fn context() -> Context {
+        let limit = u64::try_from(LIMIT).expect("a small number");
+        let budget = Arc::new(Meter::new(Duration::from_secs(60), Some(limit)));
+        let mut context = Context::new(budget, "Shop\\Loop", &Effective::default());
+        context.connect = vec!["a.example".to_owned()];
+        context
+    }
+
+    /// The same resource once more, for another call.
+    fn again<T: 'static>(resource: &Resource<T>) -> Resource<T> {
+        Resource::new_borrow(resource.rep())
+    }
+
+    fn many() -> Vec<(String, Vec<u8>)> {
+        vec![("a".to_owned(), Vec::new()); MANY]
+    }
+
+    fn list(context: &mut Context, headers: Vec<(String, Vec<u8>)>) -> Resource<Fields> {
+        HostFields::from_list(context, headers)
+            .expect("a list the guest already passed takes no more")
+            .expect("the headers are valid")
+    }
+
+    fn request(
+        context: &mut Context,
+        headers: Vec<(String, Vec<u8>)>,
+        authority: &str,
+    ) -> Resource<OutgoingRequest> {
+        let headers = list(context, headers);
+        let request = HostOutgoingRequest::new(context, headers).expect("a request");
+        HostOutgoingRequest::set_authority(context, again(&request), Some(authority.to_owned()))
+            .expect("the request exists")
+            .expect("a host");
+        request
+    }
+
+    /// Whether the call ended at the memory limit, and not with another error.
+    fn stopped<T>(result: wasmtime::Result<T>) -> bool {
+        result.is_err_and(|error| error.to_string().contains("past the request's memory"))
+    }
+
+    /// An empty value has no text, and its entry in the list still takes room.
+    #[test]
+    fn a_write_to_a_header_list_asks_for_its_entries() {
+        let mut context = context();
+        let fields = list(&mut context, Vec::new());
+        let values = vec![Vec::new(); MANY];
+        let set = HostFields::set(&mut context, again(&fields), "a".to_owned(), values);
+        assert!(stopped(set), "set");
+
+        let fields = list(&mut context, many());
+        let append =
+            HostFields::append(&mut context, again(&fields), "a".to_owned(), vec![b'1'; 1]);
+        assert!(stopped(append), "append to a full list");
+    }
+
+    #[test]
+    fn a_copy_of_a_header_list_stops_at_the_memory_limit() {
+        let mut context = context();
+        let fields = list(&mut context, many());
+        let entries = HostFields::entries(&mut context, again(&fields));
+        assert!(stopped(entries), "entries");
+        let clone = HostFields::clone(&mut context, again(&fields));
+        assert!(stopped(clone), "clone");
+        let values = HostFields::get(&mut context, again(&fields), "a".to_owned());
+        assert!(stopped(values), "get");
+
+        let sent = request(&mut context, many(), "a.example");
+        let headers = HostOutgoingRequest::headers(&mut context, sent);
+        assert!(stopped(headers), "the headers of a request");
+
+        let fields = list(&mut context, many());
+        let reply = HostOutgoingResponse::new(&mut context, fields).expect("a response");
+        let headers = HostOutgoingResponse::headers(&mut context, reply);
+        assert!(stopped(headers), "the headers of a response");
+
+        let received = IncomingResponse {
+            status: 200,
+            headers: many(),
+            body: None,
+        };
+        let received = context.table.push(received).expect("a response");
+        let headers = HostIncomingResponse::headers(&mut context, received);
+        assert!(stopped(headers), "the headers of a received response");
+    }
+
+    #[test]
+    fn a_copy_of_a_text_of_a_request_stops_at_the_memory_limit() {
+        let mut context = context();
+        let long = "a".repeat(LIMIT + 1);
+        let sent = request(&mut context, Vec::new(), &long);
+        let method = Method::Other(long.clone());
+        HostOutgoingRequest::set_method(&mut context, again(&sent), method)
+            .expect("the request exists")
+            .expect("a token");
+        let path = Some(format!("/{long}"));
+        HostOutgoingRequest::set_path_with_query(&mut context, again(&sent), path.clone())
+            .expect("the request exists")
+            .expect("a path");
+        let method = HostOutgoingRequest::method(&mut context, again(&sent));
+        assert!(stopped(method), "method");
+        let authority = HostOutgoingRequest::authority(&mut context, again(&sent));
+        assert!(stopped(authority), "authority");
+        let read = HostOutgoingRequest::path_with_query(&mut context, again(&sent));
+        assert!(stopped(read), "path");
+
+        let sent = request(&mut context, Vec::new(), "a.example");
+        HostOutgoingRequest::set_path_with_query(&mut context, again(&sent), path)
+            .expect("the request exists")
+            .expect("a path");
+        let handled = outgoing_handler::Host::handle(&mut context, sent, None);
+        assert!(stopped(handled), "the URL of a sent request");
+    }
+
+    /// A full body moves to a block of twice its size, and the ask is for that block.
+    #[test]
+    fn a_request_body_asks_for_the_block_it_moves_to() {
+        let context = context();
+        let body = context.new_body(false).expect("the first body");
+        let mut writer = BodyWriter(Arc::clone(&body.body));
+        let piece = Bytes::from(vec![b'a'; PERMIT]);
+        for _ in 0..LIMIT / PERMIT {
+            writer.write(piece.clone()).expect("the body fits");
+        }
+        let Err(StreamError::LastOperationFailed(error)) = writer.write(piece) else {
+            panic!("the body moved to a block past the limit");
+        };
+        assert!(stopped::<()>(Err(error)));
+    }
+
+    #[test]
+    fn a_sent_request_has_its_headers_in_order_and_no_framing() {
+        let mut context = context();
+        let pair = |name: &str, value: &str| (name.to_owned(), value.as_bytes().to_vec());
+        let headers = vec![
+            pair("X-One", "1"),
+            pair("Host", "b.example"),
+            pair("X-Two", "2"),
+        ];
+        let sent = request(&mut context, headers, "a.example");
+        let headers = &mut context.table.get_mut(&sent).expect("a request").headers;
+        headers
+            .set("X-ONE".to_owned(), vec![b"3".to_vec(), b"4".to_vec()])
+            .expect("the values fit")
+            .expect("the values are valid");
+        let sent = outgoing_handler::Host::handle(&mut context, sent, None)
+            .expect("the request fits")
+            .expect("the host is granted");
+        let Response::Waiting(outgoing) = &context.table.get(&sent).expect("a response").state
+        else {
+            panic!("the request was sent before it was polled");
+        };
+        let text = |name: &str, value: &str| (name.to_owned(), value.to_owned());
+        assert_eq!(outgoing.url, "https://a.example/");
+        assert_eq!(
+            outgoing.headers,
+            [text("x-two", "2"), text("x-one", "3"), text("x-one", "4")]
+        );
     }
 }

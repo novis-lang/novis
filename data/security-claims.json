@@ -13844,6 +13844,18 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-ext/src/wasi/http.rs",
+      "path": "each copy of a header list or a text of an extension's HTTP request, and each larger block, asks the memory limit first",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/src/wasi/http.rs::a_copy_of_a_header_list_stops_at_the_memory_limit",
+        "test:crates/nvs-ext/src/wasi/http.rs::a_copy_of_a_text_of_a_request_stops_at_the_memory_limit",
+        "test:crates/nvs-ext/src/wasi/http.rs::a_request_body_asks_for_the_block_it_moves_to",
+        "test:crates/nvs-ext/src/wasi/http.rs::a_write_to_a_header_list_asks_for_its_entries"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-host/src/blocking.rs",
       "path": "name lookups that run on after their request are bounded",
       "state": "guarded",
