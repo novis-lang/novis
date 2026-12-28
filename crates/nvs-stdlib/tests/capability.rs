@@ -1006,14 +1006,14 @@ fn member_of(label: &str) -> Option<(String, String)> {
 }
 
 /// One call to a door in shipped source: where it is, the name a failure gives the door, what it
-/// asks, and the label its last argument names, when that is written on the call.
+/// asks, and the label its member argument names, when that is written on the call.
 struct DoorCall {
     file: PathBuf,
     line: usize,
     door: String,
     asked: Vec<Cap>,
     label: Option<String>,
-    /// The last argument as it is written, which is the member.
+    /// The member argument as it is written.
     member: Option<String>,
 }
 
@@ -1021,6 +1021,29 @@ impl DoorCall {
     fn at(&self) -> String {
         format!("{}:{}", self.file.display(), self.line)
     }
+}
+
+/// Where each function of `nvs_runtime::capability` that takes a member has it among its arguments,
+/// read from the signatures. A door may take a deadline after the member, as `pin_host` does.
+fn member_positions() -> HashMap<String, usize> {
+    let file = nvs_repo::path("crates/nvs-runtime/src/capability.rs");
+    let text = std::fs::read_to_string(&file).expect("nvs-runtime's capability module");
+    let lines = shipped_lines(&text);
+    let mut positions = HashMap::new();
+    for (index, (_, line)) in lines.iter().enumerate() {
+        let Some(name) = declared_function(line).filter(|_| line.starts_with("pub fn ")) else {
+            continue;
+        };
+        let signature = std::iter::once(&line["pub fn ".len() + name.len()..])
+            .chain(lines[index + 1..].iter().take(60).map(|(_, line)| *line))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut names = parameter_names(&signature).into_iter();
+        if let Some(position) = names.position(|parameter| parameter == "member") {
+            positions.insert(name.to_owned(), position);
+        }
+    }
+    positions
 }
 
 /// Every call to a door in the shipped source under `dir`: a `capability::` function on `DOORS`,
@@ -1032,6 +1055,7 @@ impl DoorCall {
 /// For a call of those two whose capability is not written as `Cap::` on the call, outside a function
 /// on `FORWARDERS`: nothing there says what it asks, so the scan would pass over it.
 fn door_calls(dir: &Path) -> Vec<DoorCall> {
+    let positions = member_positions();
     let mut calls = Vec::new();
     for file in sources(dir) {
         let text = std::fs::read_to_string(&file).expect("a source file this crate compiled");
@@ -1098,15 +1122,17 @@ fn door_calls(dir: &Path) -> Vec<DoorCall> {
                 } else {
                     continue;
                 };
+                let position = positions.get(&name).unwrap_or_else(|| {
+                    panic!("`nvs_runtime::capability::{name}` has no `member` parameter")
+                });
+                let member = args.get(*position);
                 calls.push(DoorCall {
                     file: file.clone(),
                     line: *number,
                     door: format!("the `{name}` door"),
                     asked,
-                    label: args
-                        .last()
-                        .and_then(|last| label_named(last, &text, above())),
-                    member: args.last().cloned(),
+                    label: member.and_then(|member| label_named(member, &text, above())),
+                    member: member.cloned(),
                 });
             }
             for (forwarder, class) in FORWARDERS {
@@ -1803,7 +1829,7 @@ fn module_of(file: &Path, src: &Path) -> String {
 /// A reason for none in `registry::NEEDS_NONE` is checked, not trusted. The scan of
 /// `every_door_names_the_capability_its_member_declares` fails here on two shapes of door call.
 /// One names a member of a `NEEDS_NONE` class on the call. The other forwards its member from a
-/// caller, in a module whose every class is in `NEEDS_NONE`. The label on the call's last argument
+/// caller, in a module whose every class is in `NEEDS_NONE`. The label on the call's member argument
 /// decides whose call it is. A `Core\X::y` label is that member's. Any other written label is a
 /// construct's, such as `spawn script`, held to `CONSTRUCT_CAPABILITIES` with its backticks
 /// trimmed, and not its module's classes'. A module counts the classes it
