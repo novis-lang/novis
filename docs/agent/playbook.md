@@ -26,6 +26,10 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **Miri does not run `nvs-runtime` or `nvs-stdlib` on Windows.** In `security-claims-audited`'s stage 10,
+  three runs ended before the first test: an argument file `cargo-miri` does not take, a write of the test
+  harness that the borrow model refuses, and the missing call `RtlDllShutdownInProgress`. Run it on Linux, or
+  read the nightly's jobs `miri units`. See `.github/workflows/ci.yml`.
 - **`bun nv suite <tree> --case <path>` runs the whole tree and does not narrow it.** It started all 4,619
   conformance cases for four of them. To run one case, use `target/debug/nvs.exe test <case.nvst>`, which takes under
   a second. See `tools/nv/cmd/suite.ts`.

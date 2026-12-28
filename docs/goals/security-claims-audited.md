@@ -2734,68 +2734,48 @@ Pages under website/src/content/docs/:
 Stages 1 to 9 are done, and stage 10, the gate stage, is in its first half. No decision is open. The full gate has not run.
 The register has no `unexamined` row.
 
-**The nightly run 52278288750 is red on real faults, and the small ones are fixed.** It ran on `fe0556b4b9`. Its logs are in `.agent-tmp/ci/<job id>.log`,
-with no colour codes. Delete that folder when the items below are done. Read at HEAD and fixed already: the rows of `bun nv shared-state --check`, `bun nv render --check` and the lockfile of `fuzz/`.
-The causes below were read in the logs and in part in the code. Only what this list names was run here, on Windows:
+**The red nightly 52278288750 (on `fe0556b4b9`) is fixed as far as this machine can show, except two counts.** Its logs are in `.agent-tmp/ci/<job id>.log`. Delete that folder once the first item of `### Next` is done.
 
-- **The memory ceiling has no hole.** `contexts_dropped_out_of_order_leave_the_thread_clean` was red because `Reporting::begin` sets the refusal aside (`crates/nvs-runtime/src/budget.rs:565`), so no stack has both cells in use.
-  A probe showed the refusal in the parent and in the child. The test parks one task with its refusal and the other inside the reserve now, both ways round. It is green, and it is the one test that the log of the job `tsan` names.
-- Green by name: `every_workspace_that_builds_our_crates_carries_the_root_patch_table`, `upward_reads_go_through_the_recording_walks`, `a_verified_signature_does_not_launder_its_claims` (nine members joined its roster, each with a `tainted` answer), and the cases of
-  `Core\Jwt::signObject`, of the conversion table and of the nullable operand.
-- Not run: the macOS build with its own `OPEN_MAX`, clippy on Linux over `own_handle`, `registry_build` and the job `browser` (`nvs check` is green on both changed files of `apps/registry`), the example of `docs/reference/core/Crypto.md`, and
-  `the_identity_printer_reproduces_every_corpus_file`. Three attacks under `tests/hostile/` were formatted, so their texts may need a new stamp.
+- **The checker (0dff7e8476).** An effect summary has the `[log] handler` of a replaced error apart (`Summary::reports`, `crates/nvs-ir/src/effects.rs`). Every reader gets "any slot" for it, and `finallys_of` alone leaves it out. All tests of `nvs-ir` ran and are green, with the two snapshots read whole and accepted. So are `helper_effects`, `classes` and `intrinsics`. The regex record read the subject of `replaceWith` as a pattern, and now it reads the pattern.
+- **Miri and ASAN.** `Ctx::statics_store` is a `Vec`, and its pointer is taken after the store. 73 changed tests of `nvs-runtime`, `nvs-stdlib`, `nvs-hir` and `nvs-syntax` ran natively and are green.
+  - **No Miri run confirms any of it.** Miri cannot run these crates on Windows, and WSL has no Miri. The next nightly shows it: whether the undefined behaviour is gone, whether each smaller input ends within 300 seconds, and whether its smaller bound is right (`callable.rs`, `floor.rs`, `helpers.rs`, `json.rs`, `uri.rs`).
+  - The job `asan` stopped at the unit tests of `nvs-runtime`, so ASAN ran nothing of `nvs-stdlib`. The next nightly may show new reds there. Its one red was a count of open handles beside a test that opens 4,096 files, and no report of ASAN.
+  - `miri (hir)` and `miri (syntax)` hit their limit of 45 minutes, because of three new tests with deep input. These are ignored under Miri now.
+- **The host and the library.** Eight tests with old expectations are green by name, and so are the three changed conformance cases. The soak on Windows, `the_release_allocator_serves_the_corpus_while_cores_rest`, did not run.
+  - The case about a `finally` that a release runs is two cases now. By a local run with a lower limit, the old one failed where `cpu_time` ended before the handler was there. That the runner of CI is that slow is a guess. The macOS count of `json-api`, 152, was not run.
+- Not run since the older fixes: the macOS build with its own `OPEN_MAX`, clippy on Linux over `own_handle`, `registry_build`, the job `browser`, the example of `docs/reference/core/Crypto.md`, and `the_identity_printer_reproduces_every_corpus_file`.
+  Three attacks under `tests/hostile/` were formatted, so their texts may need a new stamp. So may the pages whose `.out` file of a bench changed (`docs/examples/lang/testing/bench-and-nvs-test-bench/`).
+
+**Expected red:** `a_cold_code_call_on_a_large_program_stays_within_its_counted_work` and `a_whole_program_check_on_a_large_program_stays_within_its_counted_work` (`crates/nvs-cli/tests/start_cost.rs`), on Windows. The first item has the cause.
 
 **The website's texts are not settled, and that comes before the gate too:**
 
-- Batch 1 and most of batch 2 of the open findings are fixed, and so are the findings of `receiving-mail.mdx`, `sending-mail.mdx`, `transferring-files.mdx` and `limits-and-logs.mdx`. The writers were stopped,
-  so what is left is still listed under § *The open findings of the website's texts*. The changed texts owe their second review.
-- `changes.json` is untouched. `bun nv site --check changes` has 207 findings.
+- Batch 1 and most of batch 2 of the open findings are fixed, and so are the findings of `receiving-mail.mdx`, `sending-mail.mdx`, `transferring-files.mdx` and `limits-and-logs.mdx`.
+  What is left is listed under § *The open findings of the website's texts*. The changed texts owe their second review.
+- `changes.json` is untouched. `bun nv site --check changes` had 207 findings before this session, and each test that changed since moves a hash.
 - `bun nv site --check prose` is red with one old paragraph, `debug-viewer/index.mdx:219`. `bun nv prose` names sentences over 25 words, such as `docs/examples/core/Command/run/about.md:16`, `Config/get/about.md:5` and `Fatal/onLimit/about.md:13`.
 
-**The last session fixed one red of the nightly and read the cause of six more**, which are in the first two items of `### Next`. `Core\Html::mergeAttributes` takes a literal with a tainted value again (`check_generic_args`).
-The four cases of `tests/conformance/core/` that call it are green by name, and its result is still refused as a plain array. The other tests of `nvs-types` did not run.
-
-Clippy with `--all-targets` and `cargo fmt --check` are green. A test that compares the text of a changed card may be red. The tests that the open CI items name are expected to be red.
-A build of all test binaries needs `-j 8` with about 9 GB free.
+Clippy with `--all-targets`, `cargo fmt --check`, and `--check` of `render`, `shared-state` and `security-claims` are green. A test that compares the text of a changed card may be red. A build of all test binaries needs `-j 8` with about 9 GB free.
 
 ### Next
 
-Stage 10, the gate stage. The first three items are the red nightly. They share no file, so writing subagents can do them side by side, and the session builds once they end.
+Stage 10, the gate stage. The first item is code alone. The items about the texts come after it, and their writers can run side by side.
 
-- [ ] **The checker and the lowering.** Start at `crates/nvs-ir/src/effects.rs:267`.
-  - A callee beside `finally { $this->n = 1; }` is lent no slot (`crates/nvs-ir/src/lower/tests.rs:2575`, `:8449`). By reading, the cause is bb063cdd67: a `throw` in flight through a `finally` now
-    has `Helper::FinishReplaces`, and `may_run_user_code` (`crates/nvs-ir/src/ir.rs`) says that it may run the `[log] handler`. So the summary of each such `finally` is `Anything`.
-    In the `finally` of an abandoned generator that handler never runs (`report_replaced`, `crates/nvs-runtime/src/ctx/error.rs:600`), so `finallys_of` need not count it.
-    The body also runs in a normal `advance()`, where the handler may run. So `Summary` needs to tell the handler apart, for example by one flag that `finallys_of` drops
-    and every other reader takes as `Anything`. The readers are in `effects.rs`, `ownership.rs`, `ownership/lent.rs`, `forms.rs` and `lower/reuse.rs`, and `stored.rs` stores the type.
-  - `a_sort_of_scalars_is_still_lent_the_array` (`crates/nvs-codegen/tests/helper_effects.rs:141`) is an imprecise test. The IR has `nvs_core_arr_sort_owned` with no retain. The retain that the
-    test finds is of the later `Core\Json::encode`. Move that `echo` out of `Cart::run`, after the call of it.
-  - The two snapshots about a `finally` (`crates/nvs-ir/src/lower/tests.rs:299`, `:4255`): the first diff was read whole and fits `lower_finally_in_flight`, and the second was read to its `bb18`. Read the rest, then accept both.
-  - `crates/nvs-types/tests/classes.rs:655` gives `Cat` a further parameter with a default. `rule:classes/constructor-compatibility` refuses that now, so the test is old: give `Cat` the same parameters,
-    and assert `E0794` for the further one. The error text of example 11 (`docs/reference/lang/50-classes.md:1628`) was not compared with the binary.
-  - The recorded regex tiers need `NVS_RECORD_REGEX_TIERS=1`, and the diff read.
-- [ ] **The host, the library and the counts.** Start at `crates/nvs-stdlib/src/cache/redis.rs:1559`.
-  - `a_reply_cut_at_every_byte_reads_as_the_whole_one` (`crates/nvs-stdlib/src/cache/redis.rs:1549`) is old: 6b5d177730 cuts a line to `SERVER_TEXT_BYTES` and `…`. Expect the cut text, for the whole reply and for the one cut at every byte.
-  - `sqlite_dead_attempts_sum_the_buried_rows_of_one_queue_and_nothing_live` (`crates/nvs-stdlib/tests/queue_sqlite.rs:940`) counts 6 and not 7. `push_on` writes `max_attempts` 3 and the test buries a row with 4 attempts. The move,
-    `DEAD_LETTER_MYSQL`, caps `attempts` at `max_attempts`, and 1 + 2 + 3 is 6. So the test is old: use rows whose attempts are within their maximum. The job `five-driver matrix` is red with it alone.
-  - `no-other-code-runs-inside-a-finally-that-a-release-runs.nvst` lacks its last line, `cpu_time: 3`, on every platform.
-  - The release soak on Windows: 1 of 80,240 responses differs, for `late-init-a-second-task-waits-for-the-first.nvst`. It is a timing in the case or a race in late init.
-  - `each_workbook_seed_reaches_its_reader` (`crates/nvs-fuzz-checks/src/tests.rs:240`): since eedb4576fb a read of `xlsx_number_infinite` throws, and by its commit message `xlsx_number_nan` does too. Add both to `damaged`.
-  - Counts: `start_cost` (506 over 500, 4.16 over 4.1, 5.24 over 5.1), `reference_steps` (`queryParameters` 5 for 3, `Router::url` 0 for 2), the served cases of `crates/nvs-cli/src/serve.rs` (151 for 160 and 650 for 665, so fewer),
-    a row for `append_asked` in `HELLO_ROWS`, and the `count:` lines of `docs/reference/lang/95-testing.md:2586`, `:2633` and `:2702`.
-- [ ] **Miri and ASAN.** Start at `crates/nvs-runtime/src/ctx/isolate.rs:320`.
-  - `install_statics` takes the pointer before it moves the box, which Miri calls undefined behaviour. Store the box first, then take the pointer from the field. Search `nvs-runtime` for the same pattern.
-  - 18 other tests fail, most on a system call that Miri does not have (`openat` with `O_PATH`, `getrlimit`, `statvfs`, `pthread_getcpuclockid`), and 51 run out of time, most of them tests of the memory limit. List them:
-    `grep -haE '^ *(FAIL|TIMEOUT) ' .agent-tmp/ci/1616719*.log`. Make the size smaller under Miri, or skip with the true reason.
-  - The job `asan` names one failed test, `beneath::tests::no_call_leaves_a_handle_open` (`161671926796.log`, line 1351). Its message was not read, and the log ends in the middle of the run. `miri (hir)` and `miri (syntax)` were cancelled, and nobody read why.
-- [ ] **Settle the changelog entries.** Start at `website/src/data/changes.json:3`. One writing subagent, with `bun nv site --check changes` as its list, after the CI fixes, because each changed test moves a hash. A feature whose
+- [ ] **Two counts of allocations on Windows.** Start at `crates/nvs-config/src/trust.rs:244`. The bounds of `Ratios` (`crates/nvs-cli/tests/start_cost.rs`) are never raised, so the work must fall.
+  - `check app.nvs` makes 5.24 allocations per token, over 5.1. By a reader's estimate, about 9,150 of the 13,300 new ones are d3c433300a, which checks the owner of each of the 255 cache shards with about 36 allocations.
+    Build the fixed SIDs of `trusted()` and `examine()` once per process, or check each shard's parent once. The first alone gives about 5.13, by estimate.
+  - `code refs` makes 4.15, over 4.1. That is about 10 more per file since December 24, and `check` has the same increase. It is not the parser. The suspects are the `tainted` and `secret` marks in `nvs-types`: 60b0c2d4a2, 35e48a48ab and 2c1e7966ac.
+- [ ] **Read the next nightly.** Start at `.github/workflows/ci.yml:1767`. It must be a run on a commit after this session's. Compare its red jobs with `### State`.
+- [ ] **Settle the changelog entries.** Start at `website/src/data/changes.json:3`. One writing subagent, with `bun nv site --check changes` as its list. A feature whose
   tests moved gets an entry where a user sees a change, and an `unseen` record where nobody does.
-- [ ] **Fix the open findings of the texts.** Start at `docs/goals/security-claims-audited.md:2624`. One writing subagent per part, and none of them builds.
+- [ ] **Fix the open findings of the texts.** Start at `docs/goals/security-claims-audited.md:2624`. One writing subagent per part, and none of them builds. The help cards are in `crates/nvs-stdlib/src`, so no code slice runs beside them.
 - [ ] **Render, review the changed texts again, and stamp.** Start at `docs/agent/prose.md:20`. `bun nv site --check stale`, `changes`, `review` and `prose` must be green. The three `proofs` jobs are red with these texts alone, as far as their logs show.
 - [ ] **Read the record for the full gate.** Start at `docs/goals/security-claims-audited.md:450`. It names what may be red and what did not run.
 - [ ] **The check the pack names, once.** Start at `docs/goals/security-claims-audited.md:443`. At a full gate it is `looper verify`. Only if it is red, fix every failure in one pass and run it once more.
 
 ### Backlog
+
+From the Miri fixes, by a subagent, run once: `nvs ast` of a debug build takes about 4 seconds and prints 96 MB of diagnostics for 2,000 repeated `tainted ` words. Whether the parser or the printing takes the time was not looked at.
 
 From the search for the cause of the PDF images, by one `Explore` that nobody doubted. Each was not read to its end:
 
