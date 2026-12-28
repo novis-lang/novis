@@ -1199,7 +1199,8 @@ test's own widens that policy.
 
 Once a test registers one answer with `Core\Test::answerHttp(string $url, uint $status, {json?, body?,
 headers?, tls?})`, **every** outbound call that test makes is answered from the table, and an unmatched
-one throws a `LogicError` naming the URL. A `$url` matches exactly, or as a prefix ending in `*`, and
+one throws a `LogicError` naming the URL. A `$url` matches exactly, or as a prefix ending in `*`. A later
+answer for the same `$url` replaces the earlier one, and
 `Core\Test::sentHttp(): array<Core\Test\SentRequest>` hands back what the program sent, in order.
 
 An answer reports no TLS session unless its `tls` option names one:

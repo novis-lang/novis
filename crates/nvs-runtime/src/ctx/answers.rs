@@ -253,7 +253,8 @@ impl AnswerTable {
 /// than as shadowing it from behind.
 fn selected<'a, T>(rows: &'a [T], url: &str, url_of: fn(&T) -> &str) -> Option<&'a T> {
     let mut best: Option<&T> = None;
-    for row in rows {
+    // Newest first, so the first exact row met is the one that replaced the others.
+    for row in rows.iter().rev() {
         let registered = url_of(row);
         let Some(prefix) = registered.strip_suffix('*') else {
             if registered == url {
@@ -261,7 +262,7 @@ fn selected<'a, T>(rows: &'a [T], url: &str, url_of: fn(&T) -> &str) -> Option<&
             }
             continue;
         };
-        if url.starts_with(prefix) && best.is_none_or(|held| url_of(held).len() <= registered.len())
+        if url.starts_with(prefix) && best.is_none_or(|held| url_of(held).len() < registered.len())
         {
             best = Some(row);
         }
@@ -317,6 +318,16 @@ mod tests {
         assert_eq!(answered.map(|answer| answer.status), Some(204));
         let answered = table.answer_for("https://api.example.com/orders/7");
         assert_eq!(answered.map(|answer| answer.status), Some(500));
+    }
+
+    // covers: Core\Test::answerHttp, Core\Test::answerSocket
+    #[test]
+    fn a_later_row_for_one_exact_url_replaces_the_earlier_one() {
+        let mut table = AnswerTable::default();
+        table.answer(row("https://api.example.com/one", 500));
+        table.answer(row("https://api.example.com/one", 200));
+        let answered = table.answer_for("https://api.example.com/one");
+        assert_eq!(answered.map(|answer| answer.status), Some(200));
     }
 
     #[test]

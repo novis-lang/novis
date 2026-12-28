@@ -1760,9 +1760,8 @@ const REQUEST_DOC: MethodDoc = MethodDoc {
             error: "RuntimeError",
             desc: "When the call runs outside `nvs test` and `nvs run`. The call also throws \
                    inside a request that `request` sent, because a request cannot send another \
-                   request. In `multipart`, a `\"` or a \
-                   control character, such as a line break, is not allowed in a field name, a \
-                   file name or a media type.",
+                   request. In `multipart`, a field name, a file name and a media type cannot contain a \
+                   `\"` or a control character, such as a line break.",
         },
     ],
 };
@@ -2000,17 +1999,19 @@ const ANSWER_HTTP_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "Nothing. Each call adds one more reply, so a test can give a reply for each call it \
-          makes. An exact URL wins over a prefix, and the longest prefix wins among prefixes.",
+    ret: "Nothing. Each call adds a reply for its URL, and every request to that URL gets \
+                   this reply. A second call with the same URL replaces the first reply. When a \
+                   request matches an exact URL and a prefix, it gets the reply of the exact URL. \
+                   When it matches several prefixes, it gets the reply of the longest one.",
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "The call gives both `json` and `body`, which are two ways to write one body. It is \
                also thrown when the status is not from `100` to `999`, and when a `tls` session is \
                given for an `http://` URL. A package that calls it outside `nvs test` gets this \
                error too. A package here is code that has its own line in the `[grants]` block of \
-               `nvs.toml`. The error is also thrown for a call that runs in a server, such as in \
-               a request, a connection, a scheduled task or a queued job. There is one exception for server \
-               code: a request that a test sends with `Core\\Test::request` may call it.",
+               `nvs.toml`. The error is also thrown for a call in a server, such as in a request, a \
+                   scheduled task or a queued job. There is one exception for server code: a \
+                   request that a test sends with `Core\\Test::request` may call it.",
     }],
 };
 
@@ -2136,10 +2137,11 @@ const ANSWER_SOCKET_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "Nothing. Each call adds one more peer, so a test can give a peer for each socket it \
-          opens. An exact URL wins over a prefix, and the longest prefix wins among prefixes. \
-          Two sockets opened to one URL each receive all of that peer's frames, from the first \
-          one.",
+    ret: "Nothing. Each call adds a peer for its URL. Every socket opened to that URL \
+                   receives all of the peer's frames, from the first one. A second call with the \
+                   same URL replaces the first peer. When a socket matches an exact URL and a \
+                   prefix, it gets the peer of the exact URL. When it matches several prefixes, it \
+                   gets the peer of the longest one.",
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "When a package calls it outside `nvs test`. A package here is code that has its \

@@ -10,6 +10,7 @@ messages your program sent.
 
 After the first call, `Core\Http\Client` makes no network connections, also not for HTTP requests. A URL that ends in `*` matches
 every URL that starts with the text before it. An exact URL wins, and then the longest prefix wins.
+A second call with the same URL replaces the first service.
 
 A test and a command-line program can call `answerSocket`. In server code, it throws a
 `LogicError`. Server code is a request, a connection, a scheduled task or a queued job. There is one

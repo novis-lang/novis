@@ -6,7 +6,7 @@ After the first call to `answerHttp`, `Core\Http\Client` makes no network connec
 URL with no fixed reply throws a `LogicError`. So a test never reaches a real service by mistake.
 
 A URL that ends in `*` matches every URL that starts with the text before it. An exact URL wins, and
-then the longest prefix wins.
+then the longest prefix wins. A second call with the same URL replaces the first reply.
 
 You can call `answerHttp` in a test and in a command-line program. In server code, it throws a
 `LogicError`. Server code is a request, a connection, a scheduled task or a queued job. Because of
