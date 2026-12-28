@@ -2366,7 +2366,7 @@ From the session of the three copies of `nvs-stdlib`:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **The last session read code alone.** It changed no code, wrote no test and ran nothing. It found four suspects for the cause of the TLS floor, which are the first items of `### Next`. None is confirmed, and no second reader doubted them.
+- **The four suspects of a reload that changes the trusted CAs are confirmed holes, and none is fixed.** The last session changed no code. It wrote one test, saw it red on Windows, and saved it as `.agent-tmp/old-trust-test.patch`, which is not in git. The fix, its shape and what the test printed are the first item of `### Next`.
 - **The operator's TLS floor and roots hold for every session now.** `config_for` (`crates/nvs-host/src/tls.rs`) built each session that had an option, a pin, a `tls_ca_file` or a client identity with TLS 1.2 allowed, also under `[tls.client] min_version = "1.3"`. An identity call trusted the compiled-in roots and not `[tls.client] roots`. `crates/nvs-host/tests/tls_floor.rs` was red for 12 pairs and is green.
 - **A `tlsMinimumVersion` with spaces around it** passed the check and then allowed TLS 1.2. It is fixed in `trusted_policy` (`crates/nvs-stdlib/src/http.rs`). One `Explore` searched for its cause, a trimmed check and a raw use, and named no other site. Its search of `nvs-stdlib` stopped at 200 lines, so the files after `request.rs` were not seen.
 - **The suspect `policy_key` was a hole and is fixed.** 65,536 pins went 4.4 MB past the limit. The decoded pins had no ask either.
@@ -2391,7 +2391,23 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the four suspects of the search for the cause of the TLS floor. The cause is an operator's setting for every connection that one way to get a session leaves out. Here the way is a reload that changes `[tls.client]`: `nvs_host::tls::generation()` is read by the HTTP pool alone, and `rule:config/reloadability-is-its-own-field` says that no socket the old anchors accepted serves a later call. Each was read and not run, so write its test first.
+**Take first:** one fix for the four holes below. After a reload that no longer trusts a server, a kept connection that the old CAs accepted still serves later calls. `rule:config/reloadability-is-its-own-field` rules that out.
+
+- [ ] **The test, the fix and the entry, in one commit.** Start at `crates/nvs-runtime/src/pool.rs:141`.
+  - **The test:** `git apply .agent-tmp/old-trust-test.patch` adds `a_connection_of_the_old_trust_serves_no_call_after_a_reload` to `crates/nvs-cli/tests/live_config.rs`. It takes 42 seconds, with five clients and three ways to remove the trust. If the patch is gone, write it again: a TLS peer that keeps connections and counts requests, one core, and a reload between two requests.
+  - It was red for these. With another file in `roots`: `Core\Db::open` and the shared cache. With new content in the same file and `nvs reload`: all five, also `Core\Db::connect` with `roots` and with `tls_ca_file`, and the HTTP client. With a reload during the first handshake: `Core\Db::open` and the HTTP client.
+  - For `Core\Db::open` a use of the old connection was seen as bytes of the pool's reset, and the peer closes then. So its second call was refused in two of the three cases.
+  - **The cache with a reload during the handshake is not explained.** The first request failed in `Store::get` with the new CAs. By reading, `get` should draw the connection that `shared()` made. After the fix the refusal is right there, so the test may then accept it as the first answer.
+  - One line of the patch changed after the run, a `drop` that the compiler warned about. It was not built since.
+  - **The plan, not written yet:** the number of the TLS client moves to one atomic number in `nvs_runtime::pool`, and `Ticket::for_block` and `Ticket::for_settings` put it into each key themselves. So no caller can leave it out. `nvs_host::tls::generation()` reads the same number. `install` and `configure` store the client first and raise the number after that.
+  - `Ticket::for_block` needs it too: a reload publishes the snapshot before it installs the client (`crates/nvs-cli/src/reload.rs:558`), so a new snapshot may dial with the old CAs for a moment. By reading.
+  - `Written` of `cache.rs` gets the number as a field. `one` of `http/transport.rs` reads it once before the first `pool_key` and passes it in, which changes about seven calls in tests.
+  - `reread` (`crates/nvs-cli/src/reload.rs:668`) checks the CA files also where the tree is equal, and publishes if the client or a bundle changed or does not build. A bundle whose content changed is removed and raises the number. One that no longer parses is removed too, so the next connection throws an error that names the file.
+  - `anchors_from` keeps its lock while it reads a file, so a handshake cannot put an old bundle back. A reload reads the files with no lock, and then compares under it.
+  - Change `a_settings_key_is_its_own_pool_and_survives_a_reload` (`pool.rs:937`) if it is red, the docs of `for_settings` and `key_for`, and the two rules that the items below name. State the cost: a second pool with its own `max` per change of the CAs.
+  - The entry needs its CVSS 4.0 vector, and `data/security-claims.json` a row beside the one of `tls_floor.rs`.
+
+The four holes, as they were found by reading:
 
 - [ ] **`Core\Db::open` may draw a connection that the old roots or floor accepted.** Start at `crates/nvs-stdlib/src/db/open.rs:930`.
   - The pool key is `settings_key` with the approved address, and `Ticket::for_settings` (`crates/nvs-runtime/src/pool.rs:214`) says that it is not scoped to a generation on purpose. The connection then lives up to its `lifetime`.
