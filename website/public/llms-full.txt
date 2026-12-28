@@ -72984,8 +72984,9 @@ $
 
 The command prints no result, and the exit status is `0`. It also writes a message to standard error,
 which is not shown here. `nvs agent find` searches the index, a list of everything built in. The
-index has each `Core` method and enum, each command and setting, and each heading of the Novis
-reference. Nothing in the index has that name. So the agent searches for the word "length" instead:
+index has each method and enum of `Core`, the namespace of the built-in classes. It also has each
+command and setting, and each section of the Novis reference, the manual inside the `nvs` program.
+Nothing in the index has that name. So the agent searches for the word "length" instead:
 
 ```text
 $ nvs agent find length
@@ -73015,9 +73016,9 @@ Unicode stores text as code points, one number for each letter or mark. A combin
 stored as its own code point after its letter. The two dots on `ë` can be stored this way. Then `ë`
 is two code points, but it is still one grapheme.
 
-If the agent had written the program first, `nvs check` would have reported an error at the call.
-Novis has no function with that name. The error message suggests `Core\Str::length`. This is a part
-of the message:
+An agent may also write the program first, without a search. The program below calls the PHP function.
+Novis has no function with that name, so `nvs check` reports an error at the call. The error message
+suggests `Core\Str::length`. The second block is a part of the message:
 
 ```nvs error
 <?nvs
@@ -73044,11 +73045,11 @@ echo Core\Str::length($name), "\n";
 
 Next, the agent needs to know whether Novis can load class files automatically. It searches for the
 word it knows for this, "autoload". In Novis, this word is the name of a statement, not of a
-method. So the result has no method. It lists headings and a flag instead, in two groups:
+method. So the result has no method. It lists sections of the reference and a flag, in two groups:
 
-- The first two lines have the word in their name. The first line is a heading of the reference.
+- The first two lines have the word in their name. The first line is a section of the reference.
   The second line is the flag `--autoload-map` of `nvs check`.
-- The other lines are sections of the reference. The word is in their text, written as code.
+- The other lines are sections that have the word in backticks in their text.
 
 The agent wants the section on the first line. A result line that names a section starts with the
 section's id, such as `programs#autoload-find-a-class-by-its-namespace`. The agent passes that id to `nvs agent show`,
