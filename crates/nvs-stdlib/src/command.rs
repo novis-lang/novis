@@ -804,10 +804,14 @@ fn parse_each(
                         .as_deref()
                         .is_some_and(nvs_runtime::is_finish) =>
             {
-                Refused::Usage(match ctx.take_pending() {
+                // The page has the start of a long message. That copy is small,
+                // so it asks no memory limit.
+                let problem = match ctx.pending_report() {
                     Some(said) => format!("`{}` takes a `{class}`, and {said}", arg.param),
                     None => format!("`{}` takes a `{class}`, and that one refused", arg.param),
-                })
+                };
+                drop(ctx.take_thrown());
+                Refused::Usage(problem)
             }
             Err(fault) => Refused::Fault(fault),
         };
@@ -2136,6 +2140,45 @@ mod tests {
         }
     }
 
+    /// [`refusing_parse`] with an exception object whose message is 2 MiB.
+    #[expect(unsafe_code, reason = "as `refusing_parse`")]
+    unsafe extern "C" fn refusing_parse_at_length(
+        ctx: *mut Ctx,
+        args: *const Value,
+        _out: *mut Value,
+    ) -> i32 {
+        unsafe {
+            for index in 0..2 {
+                drop(OwnedValue::from_raw(*args.add(index)));
+            }
+            (*ctx).set_pending("m".repeat(2 << 20));
+            let thrown = (*ctx).take_thrown();
+            (*ctx).raise(thrown);
+        }
+        nvs_runtime::THROWN
+    }
+
+    /// The page has only the start of a long message, and nothing is pending
+    /// after it.
+    #[test]
+    fn a_parse_that_refuses_with_a_long_message_copies_only_its_start() {
+        let mut ctx = dispatching(
+            &["deploy", "prod"],
+            vec![parse_row(refusing_parse_at_length)],
+        );
+        let (row, values) = parses_row();
+        let Err(Refused::Usage(said)) = parse_each(&mut ctx, &row, values) else {
+            panic!("a `parse` that threw is a usage sentence");
+        };
+        assert!(said.contains("[elided: "), "the message is cut");
+        assert!(
+            said.len() < 2 * nvs_runtime::floor::MESSAGE_MAX,
+            "{} bytes",
+            said.len()
+        );
+        assert!(!ctx.has_pending(), "the refusal is caught");
+    }
+
     /// A context set up the way `nvs run` sets one up before a program reaches
     /// this module: [`deploy`]'s row as the compiled command table, `line` as
     /// the process's argument vector, and a class table carrying whatever
@@ -2148,7 +2191,9 @@ mod tests {
     /// and there is no second registration to make.
     fn dispatching(line: &[&str], declares: Vec<MethodRow>) -> Ctx {
         let mut classes = ClassTable::new();
-        let id = classes.define("Deployer", &[] as &[&str], &[]);
+        // The slots of an error, because this class is also the one a message is thrown as.
+        let slots = ["message", "previous", "backtrace", "location"];
+        let id = classes.define("Deployer", &slots, &[]);
         #[expect(
             unsafe_code,
             reason = "each row's address is a function of this test that reads the slots \

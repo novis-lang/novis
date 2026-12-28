@@ -240,7 +240,7 @@ pub enum StopReason {
 pub struct StoppedException {
     /// Its class's name.
     pub class: String,
-    /// Its message.
+    /// Its message, cut as [`nvs_runtime::floor::bounded`] cuts it.
     pub message: String,
     /// Whether no frame of the task catches it.
     pub uncaught: bool,
@@ -866,7 +866,7 @@ impl Shared {
         }
         Some(StoppedException {
             class: ctx.pending_class().unwrap_or_default(),
-            message: ctx.pending().map(String::from).unwrap_or_default(),
+            message: ctx.pending_report().map(String::from).unwrap_or_default(),
             uncaught: catcher.is_none(),
         })
     }

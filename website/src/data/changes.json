@@ -2,6 +2,14 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Command::run",
+        "tools:editor/nvs-dap"
+      ],
+      "text": "The usage page of a command and the debugger now show only the first 16 KiB of a very long error message, and the number of bytes left out. Before, each made copies of the whole message, and the `memory` limit did not check them first."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
