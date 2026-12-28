@@ -14,7 +14,7 @@ array<string> $c = $either as array<string>;
 ?array<int> $list = [1, 2];
 array<int> $e = $list as array<int>;
 mixed $m = [1];
-array<int> $f = $m as array<int>;
+array<tainted string, int> $f = $m as array<int>;
 --EXPECT--
 
 --EXPECTF-ERROR--

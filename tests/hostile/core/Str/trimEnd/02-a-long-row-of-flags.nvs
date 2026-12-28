@@ -4,4 +4,4 @@
 // hostile: timeout-ms 20000
 
 string $flags = Core\Str::repeat("\u{1F1E9}\u{1F1EA}", 400000);
-echo Core\Str::trimEnd('a' . $flags, {characters: "\u{1F1E9}\u{1F1EA}"}), "\n";
+echo Core\Str::trimEnd('a' . $flags, { characters: "\u{1F1E9}\u{1F1EA}" }), "\n";

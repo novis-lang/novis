@@ -120,7 +120,7 @@ echo $names[0], "\n";
 array<mixed> $ragged = [1, "two"];
 
 try {
-    array<int> $ints = $ragged as array<int>;
+    array<tainted string, int> $ints = $ragged as array<int>;
     echo "took it\n";
 } catch (RuntimeError $notThatElement) {
     $refused = $refused + 1;

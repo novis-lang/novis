@@ -166,7 +166,7 @@ final class Feeds
         foreach ($lines as string $line) {
             $text .= $line . "\n";
         }
-        bytes $public = $this->key->publicKey()->write(Core\Crypto\PublicKey::Format::Raw);
+        bytes $public = Core\Taint::assertTrustedBytes($this->key->publicKey()->write(Core\Crypto\PublicKey::Format::Raw), 'our own key');
         bytes $id = Bytes::slice(
             Hash::of(Bytes::join([($this->name . "\n") as bytes, Encoding::fromHex('01'), $public]), Hash::Digest::Sha256),
             0,

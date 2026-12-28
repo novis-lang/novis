@@ -135,7 +135,7 @@ final class BrowserTest
             Bytes::pack('n', 16),
             $this->passkeyId,
             Encoding::fromHex('a4010103272006215820'),
-            $this->key->publicKey()->write(Core\Crypto\PublicKey::Format::Raw),
+            Core\Taint::assertTrustedBytes($this->key->publicKey()->write(Core\Crypto\PublicKey::Format::Raw), 'the test made this key'),
         ]);
         bytes $object = Bytes::join([
             Encoding::fromHex('a363666d74646e6f6e656761747453746d74a068617574684461746158'),

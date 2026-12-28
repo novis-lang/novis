@@ -2641,7 +2641,7 @@ pub(crate) fn reject_secret_at_added_member(
             return false;
         };
         generic
-            && nvs_hir::find_in_ancestors(class, env.graph, |above| {
+            && crate::above::find_in_ancestors(class, env.signatures, env.graph, |above| {
                 env.signatures
                     .get(above)?
                     .implements

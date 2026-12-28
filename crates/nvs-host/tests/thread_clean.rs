@@ -570,12 +570,15 @@ impl Drop for EndsAs {
 }
 
 impl Seen {
-    /// Parks the running task with every cell of its thread in use.
-    fn park(&self, name: &'static str, ctx: &mut Ctx) {
+    /// Parks the running task with every cell of its thread in use. The reserve of a report
+    /// sets the refusal aside, so a task parks with its refusal, or with the reserve where
+    /// `reports` is set.
+    fn park(&self, name: &'static str, reports: bool, ctx: &mut Ctx) {
         let limit = ctx.memory_limit();
         ctx.enter(|| {
             pass_the_ceiling(limit);
-            let _reserve = Reporting::begin();
+            assert!(refused(), "the {name} passed its ceiling");
+            let _reserve = reports.then(Reporting::begin);
             let mine = state_of_this_stack();
             self.parked.borrow_mut().push((name, mine));
             suspend_current(Waiting::Parked);
@@ -586,10 +589,11 @@ impl Seen {
     }
 }
 
-/// Ends a parent and its child, both parked, in the order asked for. The parent is a
-/// task's child itself, so the scheduler drops its context as it ends.
-fn drop_across_a_park(kind: Child, parent_first: bool) {
-    let what = format!("{kind:?}, parent first: {parent_first}");
+/// Ends a parent and its child, both parked, in the order asked for. The task called
+/// `reporter` parks inside the reserve of a report, and the other one with its refusal. The
+/// parent is a task's child itself, so the scheduler drops its context as it ends.
+fn drop_across_a_park(kind: Child, parent_first: bool, reporter: &'static str) {
+    let what = format!("{kind:?}, parent first: {parent_first}, the {reporter} reports");
     let seen = Seen::default();
     let ids: Rc<Cell<[Option<TaskId>; 2]>> = Rc::default();
     let mut sched = Scheduler::new();
@@ -611,10 +615,10 @@ fn drop_across_a_park(kind: Child, parent_first: bool) {
             let _end = EndsAs("child", in_child.clone());
             let _published = Published::new(ctx);
             let _frame = (kind == Child::OnAHelper).then(HelperFrame::enter);
-            in_child.park("child", ctx);
+            in_child.park("child", reporter == "child", ctx);
         });
         child_ids.set([child_ids.get()[0], id]);
-        in_parent.park("parent", ctx);
+        in_parent.park("parent", reporter == "parent", ctx);
     };
     let parent_ids = Rc::clone(&ids);
     let root = sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Request, move |ctx| {
@@ -636,8 +640,8 @@ fn drop_across_a_park(kind: Child, parent_first: bool) {
                 && state.current_live != 0
                 && state.polled != 0
                 && state.ceiling != 0
-                && state.refused
-                && state.reporting
+                && state.refused == (*name != reporter)
+                && state.reporting == (*name == reporter)
                 && (state.turn == 0) == placed
                 && (state.bound != 0) == placed,
             "{what}: the {name} parked with a cell not in use: {state:?}"
@@ -872,7 +876,9 @@ fn contexts_dropped_out_of_order_leave_the_thread_clean() {
     end_a_handler_early();
     for kind in [Child::Unwindable, Child::OnAHelper, Child::Placed] {
         for parent_first in [true, false] {
-            drop_across_a_park(kind, parent_first);
+            for reporter in ["parent", "child"] {
+                drop_across_a_park(kind, parent_first, reporter);
+            }
         }
     }
 }

@@ -10,7 +10,7 @@ class Box
     // The type `mixed` is wider than the type of the field, so the write compares the two values.
     public static function replace(object $target, mixed $value): string
     {
-        if ($target is {f: mixed}) {
+        if ($target is { f: mixed }) {
             try {
                 $target->f = $value;
                 return 'written';
@@ -31,11 +31,11 @@ class Box
 Core\Config::set('limits.cpu_time', '5s');
 
 // 1. Only the last entry of the old list is a string. Every entry of the new list is one.
-var $first = {f: Core\Json::decode(Box::text('1', '"a"'))};
+var $first = { f: Core\Json::decode(Box::text('1', '"a"')) };
 echo Box::replace($first, Core\Json::decode(Box::text('"b"', '"b"'))), "\n";
 
 // 2. The last entry of the new list has a type that the old list does not have.
-var $second = {f: Core\Json::decode(Box::text('1', '1'))};
+var $second = { f: Core\Json::decode(Box::text('1', '1')) };
 echo Box::replace($second, Core\Json::decode(Box::text('1', '"b"'))), "\n";
 
 // 3. Both values are arrays nested one hundred thousand levels deep.
@@ -45,11 +45,11 @@ for (int $i = 0; $i < 100000; $i++) {
     $deep = [$deep];
     $other = [$other];
 }
-var $third = {f: $deep};
+var $third = { f: $deep };
 echo Box::replace($third, $other), "\n";
 
 // 4. Each new entry is a list that is compared with 20,000 old lists. Only the last one is like it.
-var $fourth = {f: Core\Json::decode(Box::text('[1]', '["a"]'))};
+var $fourth = { f: Core\Json::decode(Box::text('[1]', '["a"]')) };
 mixed $lists = Core\Json::decode(Box::text('["b"]', '["b"]'));
 Core\Config::set('limits.cpu_time', '1s');
 echo "step 4\n";

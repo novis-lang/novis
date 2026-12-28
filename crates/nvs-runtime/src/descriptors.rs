@@ -32,6 +32,11 @@ use std::sync::OnceLock;
 #[cfg(unix)]
 static BEFORE: OnceLock<libc::rlimit> = OnceLock::new();
 
+/// The most descriptors macOS lets a process ask for, `OPEN_MAX` of its
+/// `sys/syslimits.h`. The `libc` crate does not have it.
+#[cfg(target_os = "macos")]
+const OPEN_MAX: libc::rlim_t = 10_240;
+
 /// Raises this process's soft limit to its hard one, and on macOS to
 /// `OPEN_MAX` at most, because the system refuses more there.
 ///
@@ -43,9 +48,7 @@ pub fn raise() {
         return;
     };
     #[cfg(target_os = "macos")]
-    let most = before
-        .rlim_max
-        .min(libc::rlim_t::try_from(libc::OPEN_MAX).unwrap_or(before.rlim_max));
+    let most = before.rlim_max.min(OPEN_MAX);
     #[cfg(not(target_os = "macos"))]
     let most = before.rlim_max;
     if before.rlim_cur >= most {

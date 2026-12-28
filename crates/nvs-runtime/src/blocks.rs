@@ -207,8 +207,11 @@ fn own_handle() -> usize {
     let handle = unsafe { libc::pthread_self() };
     #[expect(
         clippy::as_conversions,
-        clippy::useless_conversion,
         reason = "`pthread_t` is an integer on Linux and a pointer on macOS, and both fit a `usize`"
+    )]
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "the lint fires only where `pthread_t` is an integer, which is a pointer's size"
     )]
     let handle = handle as usize;
     handle

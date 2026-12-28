@@ -2333,12 +2333,24 @@ mod tests {
         assert_eq!(
             promises,
             BTreeSet::from([
+                // Every server on one shared store may write the value.
+                (
+                    r"Core\Cache\Store",
+                    "getSecret",
+                    "null|secret tainted string".to_owned(),
+                ),
                 (r"Core\Cli", "arguments", "array<tainted string>".to_owned(),),
                 (r"Core\Cli", "ask", "tainted string".to_owned()),
                 (r"Core\Cli", "askSecret", "secret tainted string".to_owned(),),
                 (
                     r"Core\Compress\Decompressor",
                     "finish",
+                    "tainted bytes".to_owned(),
+                ),
+                // The key may be one that a peer sent.
+                (
+                    r"Core\Crypto\PublicKey",
+                    "write",
                     "tainted bytes".to_owned(),
                 ),
                 // The database server wrote its version text.
@@ -2383,6 +2395,28 @@ mod tests {
                     "array<tainted string>".to_owned(),
                 ),
                 (r"Core\Http\TlsInfo", "subject", "tainted string".to_owned(),),
+                // The server chose it from the list the program sent.
+                (
+                    r"Core\Http\Socket",
+                    "protocol",
+                    "null|tainted string".to_owned(),
+                ),
+                // The directory, the mail, the browser, the shared store and
+                // whoever wrote the text of the id.
+                (r"Core\Ldap\Sid", "bytes", "tainted bytes".to_owned()),
+                (r"Core\Mail\Attachment", "src", "tainted string".to_owned()),
+                (r"Core\Passkey\Credential", "id", "tainted bytes".to_owned()),
+                (
+                    r"Core\Passkey\Credential",
+                    "publicKey",
+                    "tainted bytes".to_owned(),
+                ),
+                (
+                    r"Core\Session",
+                    "getSecret",
+                    "null|secret tainted string".to_owned(),
+                ),
+                (r"Core\Uuid", "toBytes", "tainted bytes".to_owned()),
                 (r"Core\IO", "stdin", "tainted string".to_owned()),
                 (r"Core\Jwe", "decrypt", "tainted string".to_owned()),
                 (r"Core\Jwt", "verify", "array<tainted string>".to_owned()),

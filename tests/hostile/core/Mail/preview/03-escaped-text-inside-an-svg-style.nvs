@@ -2,8 +2,10 @@
 // Attack: a visitor's text is inside a `<style>` element of an SVG image in a mail.
 // The text should stay text. It should not become HTML elements or stop the program.
 
-class Letter {
-    public static function body(tainted string $text): Core\Html\Markup {
+class Letter
+{
+    public static function body(tainted string $text): Core\Html\Markup
+    {
         return html`<style>p{color:red}</style><svg><style>{$text}</style></svg><p>Hi</p>`;
     }
 }

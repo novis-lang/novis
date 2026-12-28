@@ -168,7 +168,7 @@ not do is a `LogicError` rather than a weaker answer. `::agree` answers the shar
 // other end reads. `Raw` is the 32 octets a browser exports for a curve.
 Core\Crypto\KeyPair $mine = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::X25519);
 Core\Crypto\KeyPair $theirs = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::X25519);
-bytes $sent = $mine->publicKey()->write(Core\Crypto\PublicKey::Format::Raw);
+tainted bytes $sent = $mine->publicKey()->write(Core\Crypto\PublicKey::Format::Raw);
 
 // What arrives is read back before anything uses it, under the kind and the
 // encoding the protocol says it is in.

@@ -47,3 +47,8 @@ panic = "abort"
 # `extensions`), and this table makes it a workspace of its own, so `cargo`
 # never resolves it for the host as part of the tree's ordinary build.
 [workspace]
+
+# `calamine` reads with `cfb`, in the tests alone. The root `Cargo.toml`'s
+# `[patch.crates-io]` row says what the patch carries; a workspace of its own needs the row again.
+[patch.crates-io]
+cfb = { path = "../../vendor/cfb" }
