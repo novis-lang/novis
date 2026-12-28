@@ -9,7 +9,7 @@ import { CovMap, recordedIn, recordsIn, staleMaps } from "../select/extract.ts";
 import { ALL_NAMES, pathKeys, readsKeys, spawnKeys } from "../select/keys.ts";
 import { advance, caseLabels, depInfoPaths, lostBlock, NO_ADVANCE_ENV, recordCases, recordingOf, Recorder, redReason, unexplainedReds } from "../select/record.ts";
 import { type ChangeSet, query } from "../select/select.ts";
-import { SelectStore, type Verdict } from "../select/store.ts";
+import { SelectStore, testReads, type Verdict } from "../select/store.ts";
 import { digest } from "../keys/scan.ts";
 import { scratch } from "./scratch.ts";
 
@@ -74,6 +74,26 @@ describe("a recorded tree with an overlay", () => {
 function change(over: Partial<ChangeSet> = {}): ChangeSet {
   return { since: "base", changes: [], moved: new Map(), global: null, rustFiles: 0, itemChanges: 0, wideFiles: [], items: [], view: new Map(), tree: { commit: "c2", overlay: { "u.rs": "d" } }, ...over };
 }
+
+describe("a test that no longer asks for the whole tree", () => {
+  const reads = (st: SelectStore) => testReads(st).get("a test a");
+  const run = (st: SelectStore, ...keys: string[]) => st.recordRun("test:a test a", { def: "", verdict: "green", keys: new Map(keys.map((k) => [k, ""])) });
+  test("loses `tree:.` and keeps every other key of the earlier runs", () => {
+    const st = new SelectStore(":memory:", "test-os");
+    run(st, "tree:.", "tree:docs");
+    expect(reads(st)).toEqual([".", "docs"]);
+    run(st, "tree:crates");
+    expect(reads(st)).toEqual(["crates", "docs"]);
+  });
+  test("keeps `tree:.` where the run asks for it, or where its use could not be read", () => {
+    const st = new SelectStore(":memory:", "test-os");
+    run(st, "tree:.");
+    run(st, "tree:.", "tree:crates");
+    expect(reads(st)).toEqual([".", "crates"]);
+    run(st, "*");
+    expect(reads(st)).toEqual([".", "crates"]);
+  });
+});
 
 describe("moving the base past a green run", () => {
   test("every selected atom the run did not run is owed, the tree is recorded, and vanished items leave the footprints", () => {

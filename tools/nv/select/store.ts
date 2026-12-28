@@ -40,7 +40,7 @@
 import { Database, type Statement } from "bun:sqlite";
 import { mkdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { WILD } from "./keys.ts";
+import { WHOLE_TREE, WILD } from "./keys.ts";
 import type { FileItems } from "../keys/scan.ts";
 import { CACHE } from "../lib/paths.ts";
 
@@ -474,7 +474,9 @@ export class SelectStore {
    * tested, so what an earlier run read and this one did not is dropped. So is a run that records a
    * configuration file by part (`config:<path>`) where the footprint holds the whole file from a run
    * before configuration files were recorded that way: the whole file, and every block path its roster
-   * tested, would otherwise stay in the footprint for good.
+   * tested, would otherwise stay in the footprint for good. A test run whose use was read and that did
+   * not ask for the whole tree takes `tree:.` out in the same way: a test that is narrowed would
+   * otherwise be called wide for good.
    */
   recordRun(id: string, run: { def: string; verdict: Verdict; keys: Keyed; at?: number }): void {
     this.transaction(() => {
@@ -486,11 +488,13 @@ export class SelectStore {
       const ids = new Set<number>(fresh ? [] : old);
       const wild = run.keys.has(WILD) ? null : (this.keyIdsOf([WILD]).get(WILD) ?? null);
       if (wild !== null) ids.delete(wild);
+      const narrowed = !id.startsWith("test:") || run.keys.has(WILD) || run.keys.has(WHOLE_TREE) ? null : (this.keyIdsOf([WHOLE_TREE]).get(WHOLE_TREE) ?? null);
+      if (narrowed !== null) ids.delete(narrowed);
       for (const [k, d] of run.keys) ids.add(this.keyId(k, d));
       const del = this.stmt("DELETE FROM footprint WHERE key = ? AND atom = ?");
       const ins = this.stmt("INSERT OR IGNORE INTO footprint (key, atom) VALUES (?, ?)");
       if (fresh) for (const k of old) if (!ids.has(k)) del.run(k, n);
-      if (!fresh && wild !== null && old.includes(wild)) del.run(wild, n);
+      if (!fresh) for (const k of [wild, narrowed]) if (k !== null && old.includes(k)) del.run(k, n);
       const oldSet = new Set(old);
       for (const k of ids) if (fresh || !oldSet.has(k)) ins.run(k, n);
       const sorted = [...ids].sort((a, b) => a - b);
