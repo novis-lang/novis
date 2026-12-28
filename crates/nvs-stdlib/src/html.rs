@@ -471,8 +471,13 @@ const ATTRIBUTES_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "attributes",
             desc: "The attributes, from name to value, in the order to write them. `true` writes \
-                   the name alone. `false` and `null` leave the attribute out. A list is joined \
-                   with spaces, and a `style` list is joined with `; `.",
+                   the name alone. `false` and `null` leave the attribute out. For an `aria-*` \
+                   attribute, `true` and `false` write the words `\"true\"` and `\"false\"`. A \
+                   list is joined with spaces, and a `style` list is joined with `; `. Never take \
+                   a name from a visitor, because some JavaScript libraries run the value of an \
+                   attribute as code. In a map written inside the call, a `tainted` name (text \
+                   from outside the program) does not compile. The compiler does not check the \
+                   names of a map in a variable.",
             shape: &[],
         },
         ParamDoc {
@@ -563,7 +568,9 @@ const LATER_OPTIONS: &[CoreOption] = &[
 const LATER_DOC: MethodDoc = MethodDoc {
     short: "Runs `$fn` as a separate task and returns a placeholder. Write the placeholder where \
             the output belongs. When the page is finished, the output of `$fn` replaces the \
-            placeholder. Several `later` calls run at the same time.",
+            placeholder. Several `later` calls run at the same time. On a route with \
+            `#[Core\\Route(…, slotted: true)]`, the browser gets the page first, and each output \
+            as soon as it is ready.",
     params: &[
         ParamDoc {
             name: "fn",
@@ -592,7 +599,8 @@ const LATER_DOC: MethodDoc = MethodDoc {
         },
     ],
     ret: "A `Core\\Html\\Markup` placeholder. Outside an HTML response, `$fn` runs at once and \
-          the result is its output.",
+          the result is its output. The options are not used there, and an error in `$fn` is \
+          thrown by the call.",
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "When the page writes the same placeholder twice. A placeholder that the page never \

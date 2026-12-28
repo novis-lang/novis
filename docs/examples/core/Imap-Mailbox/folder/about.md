@@ -9,9 +9,8 @@ before you use another. A UID is the number the server gives each message in a f
 one folder, so UID 1 in `INBOX` and UID 1 in `Sent` are two different messages.
 
 **Good to know:** the mail server always reads the whole name as a folder name. So a name from outside
-your program cannot add a second command for the server. A name longer than 8 KiB throws a `RuntimeError`.
+your program cannot add a second command for the server. A name longer than 8 KiB throws a
+`RuntimeError`.
 
-For tests and local work, an `[imap.<name>]` block in `nvs.toml` can have a `directory` setting. The
-mailbox is then a folder on disk, and there is no mail server. For such a mailbox, an empty name
-throws a `RuntimeError`. So does a name with `/`, `\`, `:` or a control character. A name that ends
-with a dot or a space throws one too.
+For tests and local work, the mailbox can be a folder on disk, set with `directory` in `nvs.toml`.
+Then a name with `/`, `\` or `:` also throws a `RuntimeError`.

@@ -32,6 +32,11 @@ the one in the file's `namespace` line. An anonymous function has the namespace 
 `use` line does not change anything. A missing capability is error `E0658`. The message shows the
 line to change.
 
+`Core\Env::get` needs `env`. `spawn script`, `Core\Queue::push` and methods such as
+`Core\Socket::upgrade` need `script.spawn`. Some options need one more capability. For example,
+`tlsVerify: false` needs `tls.insecure`, and `connectTo` needs `net.connect_to`. The page of each
+method says which options these are.
+
 ```toml file=package.toml
 [grants]
 'Acme\Cache' = []
@@ -97,10 +102,12 @@ required = ["fs.read"]
 optional = ["fs.write"]
 ```
 
-This list grants nothing. It only tells you what to write in `[grants]`. A file of your program
-belongs to the package when the package's `package.toml` is in the file's directory or in a directory
-between the file and the entry file. A `package.toml` in the entry file's directory, or above it, is
-your application's own file. A bad package file is error `E0659`.
+This list grants nothing. It only tells you what to write in `[grants]`.
+
+Novis finds the package of a file from the folder the file is in. It looks for a `package.toml` with a
+`[package] name` in that folder, and then in each folder above it. It stops at the folder of the entry
+file, or at a folder that contains the entry file. A `package.toml` there or above is your
+application's own file. A bad package file is error `E0659`.
 
 A capability in `required` that the package's grant line does not list is error `E0658`, as above.
 A capability in `optional` that the line does not list compiles. A call that needs it throws a
@@ -361,7 +368,7 @@ Run it in the folder of your application, next to `package.toml`. It writes thes
 
 | File | What it contains |
 |---|---|
-| `vendor/<vendor>/<name>/` | each package's files: `package.toml`, the `src` folder and the files it lists |
+| `vendor/<vendor>/<name>/` | the files of one package: its `package.toml`, its `src` folder and the other files that its `package.toml` lists |
 | `vendor/packages.nvs` | one `autoload` line for each package |
 | `vendor/package-files.toml` | the files of each package, which its own code may read with no grant |
 | `package.lock` | the version, the source and the digest of every package |
@@ -382,9 +389,8 @@ autoload('./acme/slug/src', { prefix: 'Acme\Slug', code: true, routes: true, com
 autoload('./acme/text/src', { prefix: 'Acme\Text', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 ```
 
-When two packages need different versions of a third package, the higher version is used. A version
-is only chosen when a package asks for it, so a new release does not change your program until you
-run `nvs pkg add` or `nvs pkg update`.
+When two packages need different versions of a third package, the higher version is used. A new release
+of a package does not change your program. You get it when you run `nvs pkg add` or `nvs pkg update`.
 
 The digest of a package is the BLAKE3 hash of its archive. `package.lock` has the digest of every
 package. Commit `package.lock` with your code. The next `nvs pkg fetch` checks each archive against its
@@ -396,9 +402,11 @@ it. A file that `autoload` loads may only declare a class, an interface, an enum
 statement at the top of the file is error `E0317`.
 
 A new grant line gives the package no capability. A line that is already in `[grants]` is never
-changed, so a capability you added stays. A package's own code may read the files that
-`vendor/package-files.toml` lists for it with no grant, when the path is a string in the code. It may
-not write them.
+changed, so a capability you added stays.
+
+A package's own code may read the files that it came with, also when its grant line is empty.
+`vendor/package-files.toml` lists these files. The path must be written as a string in the call. The
+package may not write these files.
 
 `nvs pkg fetch` keeps a package folder whose files still match `package.lock`. `nvs pkg vendor` does the
 same work, but it downloads every package again and replaces its folder. Use it when a file in

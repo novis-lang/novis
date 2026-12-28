@@ -666,17 +666,18 @@ To read what a code means and how to fix it, run `nvs agent show <code>`.
 `foreach ($subject as var $value)`, and the body runs once for each element.
 
 `var` gives the variable the type of the values in `$subject`. You may get the key too, with
-`var $key => var $value`. An array's key is a `string`, a `tainted string` or an enum case. A
-`Core\ObjectMap`'s key has the map's key type. You can write the type in place of `var`, as in `string $key => int $value`. A loop
-variable without `var` and without a type does not compile.
+`var $key => var $value`. An array's key is a `string`, an enum case, or a `tainted string` when it can
+come from outside your program. You can write the type in place of `var`, as in
+`string $key => int $value`. A loop variable without `var` and without a type does not compile.
 
 The value variable is a copy. With `inout`, as in `foreach ($rows as inout var $row)`, each write to
-the variable goes back into the array. The syntax `&$value` does not compile. A loop visits the
-elements the array had when it began. Adding or removing elements does not change which elements it
-visits. If the body removes an element and then writes its `inout` variable, the write throws a
-`LogicError`. A write to `$row` changes only `$rows`. A copy of `$rows` does not change.
+`$row` also changes the element in `$rows`. The syntax `&$value` does not compile.
 
-**The examples below** show this, and two loops that do not compile.
+A loop visits the elements the array had when it began. Adding or removing elements does not change
+which elements it visits. In an `inout` loop, the body may remove the current element from `$rows`. A
+later write to `$row` then throws a `LogicError`.
+
+Examples 07 and 08 do not compile.
 
 One header can use `var` for one variable and a written type for the other. A variable without
 either is the error `E0101`.
@@ -700,7 +701,7 @@ same type. Elements of different types are the error `E0414`, and so is an empty
 written type, an array literal does not compile. Put it in a typed variable first.
 
 An `inout` loop also visits only the elements the array had when it began. An element that the body
-adds is not visited.
+adds is not visited. After `$copy = $rows`, an `inout` loop over `$rows` does not change `$copy`.
 
 A later `foreach` in the same function can declare the same variable again with the same type. With
 another type, the second declaration is the error `E0406`.

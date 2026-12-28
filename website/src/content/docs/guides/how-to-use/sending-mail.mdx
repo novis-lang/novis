@@ -132,9 +132,9 @@ that is part of the mail and shows inside the HTML.
 - `Attachment::fromFile` reads a file. The file is read at this call, so it needs the `fs.read`
   capability.
 - `Attachment::fromBytes` makes a file from a value in your program, such as a CSV export.
-- `Attachment::inlineFile` reads an inline image. Its `src()` returns a `cid:` URL as a
-  `tainted string`. A `cid:` URL points at an image inside the same mail. Write it in an
-  `<img src>`.
+- `Attachment::inlineFile` reads an inline image. Its `src()` returns a `cid:` URL, which points at an
+  image inside the same mail. Write it in an `<img src>`. Its type is `tainted string` (text that
+  your program has not checked yet).
 - `Attachment::inlineBytes` makes an inline image from a value in your program, such as a photo from
   a database. Its `src()` works in the same way.
 
@@ -204,8 +204,9 @@ To try again when the mail server is down, use `Core\Queue`. Write the `send` ca
 [`Core\Queue::push`](/reference/core/queue/push/) saves the job in the database. A worker, the part
 of the server that runs queued jobs, runs it later. If the job throws, the worker runs it again.
 
-Do not catch the `Core\Mail\SendError` in the job, or throw it again. The worker then gets the error
-and reads its `kind`:
+Do not catch the `Core\Mail\SendError` in the job. If you must catch it, for example to write a log
+record, throw it again at the end of the `catch` block. The worker then gets the error and reads its
+`kind`:
 
 - After `TryLater`, the worker waits at least the time in `retryAfter`. For a `451` reply, this is five
   minutes. Each new failure doubles the wait, up to one hour.
@@ -253,10 +254,10 @@ connections = 3
 - `connections` limits the open connections to the mail server. A connection that waits for the
   next message counts too. Without `connections`, each server process opens at most 4.
 
-Each processor core of a server process uses its own connections. When the process uses more cores than
-the number in `connections`, the cores must share them. Novis then closes a connection after each
-message, and the next message opens a new one. Set a higher `connections` value to keep the
-connections open.
+Novis can keep a connection open and use it for the next message. One processor core cannot use a
+connection that another core opened. So for an account with limits, Novis keeps connections open only
+when `connections` is at least the number of cores that the process uses. With a lower value, each
+message opens a new connection and closes it at the end.
 
 Each limit covers the time up to now: the last second, minute, hour or 24 hours. It does not use
 calendar days. So with `messages_per_day = 10000`, any 24 hours in a row have at most 10,000

@@ -694,10 +694,11 @@ const DECODE_EACH_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Json::encodeEach`'s reference card — `rule:core-api/reference-card`.
 const ENCODE_EACH_DOC: MethodDoc = MethodDoc {
-    short: "Writes a JSON array in pieces, in a `foreach` loop. It takes the next item from \
-            `$items` only when it needs it, and encodes each item as `encode` does. So the text \
-            is safe inside an HTML page. You can send the pieces with \
-            `Core\\Response::startStream` or write them to a file with `Core\\IO::writeStream`.",
+    short: "Returns the JSON text of a list in pieces, which you read in a `foreach` loop. It takes \
+            the next item from `$items` only when it needs it. It encodes each item as `encode` \
+            does, with the same `\\u` escapes, so the text is safe inside an HTML page. You can \
+            write the pieces to a file with `Core\\IO::writeStream`, or send them with \
+            `Core\\Response::startStream`. A response stream does not accept `tainted` pieces.",
     params: &[
         ParamDoc {
             name: "items",
@@ -712,10 +713,10 @@ const ENCODE_EACH_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "The JSON text as `bytes`, in pieces of at most 64 KiB. The first piece starts with `[` \
-          and the last piece ends with `]`. Nothing is encoded until the loop starts. If an \
-          item can contain tainted text, the pieces are `tainted bytes`, as the result of \
-          `encode` is a `tainted string`.",
+    ret: "The JSON text as `bytes`, in pieces of at most 64 KiB. The pieces form one JSON array, or \
+          JSON Lines when `lines` is `true`. Nothing is encoded until the loop starts. If an item \
+          can contain tainted text (text from outside the program), the pieces are \
+          `tainted bytes`.",
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "An item contains something that JSON cannot represent, as for `encode`. The error \
@@ -739,7 +740,7 @@ const ENCODE_EACH_DOC: MethodDoc = MethodDoc {
 /// [`nvs_core_json_encode`] and [`Encodable`] do, and nothing beyond them.
 const ENCODE_DOC: MethodDoc = MethodDoc {
     short: "Converts `$value` to JSON text. It can be a scalar, an array, an anonymous object \
-            or an instance of a class with `#[Json\\Derive]` or with its own method \
+            or an instance of a class with `#[Core\\Json\\Derive]` or with its own method \
             `toJson(): mixed`. The text is on one line unless \
             `pretty` is set. In every string, `<`, `>`, `&`, `'`, U+2028 and U+2029 are written as `\\u` escapes, \
             so the text is safe inside an HTML page.",
@@ -748,8 +749,8 @@ const ENCODE_DOC: MethodDoc = MethodDoc {
             name: "value",
             desc: "The value to encode: `null`, `bool`, `int`, `uint`, `float`, `decimal`, \
                    `string`, an array, an anonymous object such as `{ name: \"Kim\" }`, or an \
-                   instance of a class with `#[Json\\Derive]`. A class with its own method `toJson(): mixed` needs \
-                   no attribute. The value that the method returns is written in place of the \
+                   instance of a class with `#[Core\\Json\\Derive]`. A class with its own method \
+                   `toJson(): mixed` needs no attribute. The value that the method returns is written in place of the \
                    object. A `Core\\Time\\Date`, `TimeOfDay`, `DateTime`, \
                    `Instant`, `Duration`, `Zone` or `Core\\Uuid` is written as a JSON string. A \
                    date or a time is its ISO text, a `Zone` is its name, such as \
@@ -777,7 +778,7 @@ const ENCODE_DOC: MethodDoc = MethodDoc {
         error: "LogicError",
         desc: "`$value` contains something that JSON cannot represent. This is a `NaN` or \
                infinite `float`, a value of a type with no JSON form, or more than 1024 levels \
-               of nesting. It is also an instance of a class that has neither `#[Json\\Derive]` \
+               of nesting. It is also an instance of a class that has neither `#[Core\\Json\\Derive]` \
                nor its own `toJson` method.",
     }],
 };
@@ -821,17 +822,18 @@ const DECODE_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Json::decodeAs`'s reference card — `rule:core-api/reference-card`.
 const DECODE_AS_DOC: MethodDoc = MethodDoc {
-    short: "Parses the JSON object `$json` into an instance of `T`. `T` is a class with the \
-            `#[Core\\Json\\Derive]` attribute. Each property of the class reads the JSON field \
-            with the same name. The constructor runs only when every field has the right type. Write \
-            `array<T>` to read a JSON array as one instance per element. A property of type \
+    short: "Parses the JSON text `$json` into the type `T` that you write in the call. `T` is a \
+            class with the `#[Core\\Json\\Derive]` attribute, or an object type such as \
+            `{ name: string }`. Each property reads the JSON field with the same name. The \
+            constructor of a class runs only when every field has the right type. To read a JSON \
+            array of objects, write a type such as `array<User>`. A property of type \
             `Core\\Time\\Date`, `TimeOfDay`, `DateTime`, `Instant`, `Duration`, `Zone` or \
             `Core\\Uuid` reads a JSON string, such as `\"2026-05-14\"` for a `Date`.",
     params: &[
         ParamDoc {
             name: "json",
-            desc: "The JSON text to parse. Its top level must be an object. When `T` is written \
-                   as `array<C>`, its top level must be an array.",
+            desc: "The JSON text to parse. Its top level must be an object. For a type such as \
+                   `array<User>`, its top level must be an array.",
             shape: &[],
         },
         ParamDoc {
@@ -842,29 +844,29 @@ const DECODE_AS_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "A new `T` created from the fields of the document. For an `array<C>`, it is one new \
-          `C` per element, in the order of the document.",
+    ret: "A new `T` created from the fields of the document. For `array<User>`, it is a list with \
+          one new `User` for each element, in the order of the document.",
     errors: &[
         ErrorDoc {
             error: "ParseError",
             desc: "`$json` is not valid JSON, nests deeper than `maximumDepth`, or does not match \
                    `T`. It does not match when a field is missing or has the wrong type. It also \
                    does not match when the top level is not an object, or not an array for \
-                   `array<C>`. A key written twice and a whole number too large for `int` throw \
+                   `array<User>`. A key written twice and a whole number too large for `int` throw \
                    this error too. The error has an `issues` list with one entry for each wrong \
                    field. Each entry has a `path`, such as `items.2.price`, and a `message`. \
                    That `path` names the `price` of element 2 of the list `items`. The `message` \
-                   is a `tainted string`. The error's \
-                   own `message` gives the number of entries. For `array<C>`, reading stops at \
+                   of an entry is a `tainted string`, because it can contain text from outside the \
+                   program. For `array<User>`, reading stops at \
                    the first bad element, and the entries are the wrong fields of that element. \
                    The list has at most 64 entries. When more fields are wrong, the last entry \
                    says that the list was cut, and its `path` is the empty string.",
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "`T` cannot be read from JSON because it does not have \
-                   `#[Core\\Json\\Derive]`. It is also thrown when `maximumDepth` is `0` or \
-                   above `1024`.",
+            desc: "`maximumDepth` is `0` or above `1024`. It is also the error for a class `T` that \
+                   has neither `#[Core\\Json\\Derive]` nor its own `fromJson` method. The compiler \
+                   finds that mistake before the program runs.",
         },
         ErrorDoc {
             error: "RecursionError",

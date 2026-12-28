@@ -1501,19 +1501,25 @@ such as `{id}` in `/users/{id}`. It takes the text at that place of the address,
 parameter with the same name. A segment is the text between two `/`. `{name?}` matches one segment or
 none, and `{name...}` matches all segments that are left.
 
-`Core\Router::url` needs a method reference. This is the class and the method without parentheses, such
-as `Shop::show`. An unknown method, a method with no route or a missing capture is a compile error. The
-server matches each request to a route before your program runs. A program can read the match with
-`Core\Request::route()`.
+Each code on this page, such as `E0750`, is a compile error.
 
-`Core\Router::dispatch` takes an object of a class that implements `Core\Router\Gate`. The class has
+`Core\Router::url` builds the link to a route. It needs a method reference. This is the class and the
+method without parentheses, such as `Shop::show`. An unknown method, a method with no route or a
+missing capture is a compile error. The server matches each request to a route before your program
+runs. A program can read the match, a `Core\Router\Match` object, with `Core\Request::route()`.
+`Core\Router::match` finds the route for a path that you give it.
+
+`#[Core\Access(allow: ...)]` says who may use a route. `Core\Router::dispatch` calls the method of the
+matched route. It takes an object of a class that implements `Core\Router\Gate`. The class has
 three methods. `allows` returns whether the visitor may use the route. `refused` runs when the route
 method cannot run, and its first argument is the reason, a case of `Core\Router\Refusal`. `failed`
 runs when the route method throws an error.
 
-A parameter written `?uint $page = null` is optional. When the key is missing, the value is `null`.
-When the key is there, its value converts as a `uint`, and a bad value is a `400`. This works for
-every type that a query parameter can have, such as a class that implements `Parses`.
+A parameter with `#[Core\Query]` gets its value from the query string. In `/list?page=2`, the key
+`page` has the value `2` for the parameter `$page`. A query parameter written `?uint $page = null` is
+optional. When the key is missing, the parameter is `null`. When the key is there, its value converts
+to a `uint`, and a bad value is a `400`. This works for every type that a query parameter can have,
+such as a class that implements `Parses`.
 
 A `bool` query value is `1` for `true` and `0` for `false`. Any other text, such as `true` or `on`,
 is a `400`. A checkbox in a form sends `on`, so give it `value="1"`.
@@ -1587,8 +1593,9 @@ The server checks the `Origin` header before it looks for a route. A `POST`, `PU
 when no route has its path, so such a request never gets `NotFound`.
 
 The option `csrf: false` of `#[Core\Access]` turns this check off for one route. On a method whose
-routes are all `Head` or `Options`, it is `E0764`. It is allowed on `Get`, because a WebSocket
-upgrade arrives as a `Get`, and the server checks its origin too.
+routes are all `Head` or `Options`, it is `E0764`. You can also write it on a `Get` route. A
+WebSocket connection starts with a `Get` request, and the server checks the origin of that request
+too.
 
 A fixed segment is tried before a capture, so `/users/new` matches the route `/users/new` and not
 `/users/{id}`. The order of the two routes in the code does not matter.
@@ -1607,9 +1614,12 @@ A capture of a class that implements `Parses` matches any segment. The class's `
 inside `Core\Router::match`, before it returns. If `parse` throws an error, `Core\Router::match`
 throws the same error. `Core\Router::dispatch` turns it into the status `400`.
 
-`$match->parameter("id")` returns the value with the type of the parameter `$id`. The compiler does not
-know this type here, so convert the value with `as`. A text capture gives a `tainted string`. A time
-capture gives an object, such as a `Core\Time\Date`. An enum capture gives the number of the case. A name that is not a capture gives `null`.
+For a match in `$match`, `$match->parameter("id")` returns the value of the capture `{id}`. The value
+is already converted, but the compiler does not know its type here, so convert it with `as`. A text
+capture gives a `tainted string`. A time capture gives an object, such as a `Core\Time\Date`. An enum
+capture gives the number of the case, also when the path has the name of the case. For
+`enum Status { Active, Banned }`, the text `Banned` gives `1`. A name that is not a capture gives
+`null`.
 Inside `Core\Router::dispatch`, the match also has each `#[Core\Query]` value under its parameter's
 name, so the gate's `allows` can read it. The match from `Core\Request::route()` has no query values.
 `access()` returns the full name of the `allow:` value, such as `Role::Staff` or `Users::ADMIN`.
@@ -1623,18 +1633,18 @@ nor a `#[Core\Query]` parameter is `E0759`. A value that is not in a set of allo
 `"fr"` for `"en"|"de"`, is `E0772`. The compiler makes these checks only when you write the method reference and
 the array directly in the call.
 
-You can write `Core\Router::url(Shop::show)` for a static method and for an instance method. `url` does
-not call the method. You can also put a method reference in a variable, such as an `array<callable>`
-for a menu. Write a static method as `Shop::products` there, and an instance method as
-`$shop->order(...)`, where `$shop` is an object of the class. The `(...)` makes a reference and does not
-call the method. A `callable` with no route throws a `RuntimeError` when the program runs. A params
-array in a variable that leaves out a capture throws a `RuntimeError` too.
+Directly in the call of `url`, write every method as `Shop::show`, also when it is not `static`. `url`
+does not call the method. You can also put a method reference in a variable, such as an
+`array<callable>` for a menu. There, write a static method as `Shop::products`. Write an instance
+method as `$shop->order(...)`, where `$shop` is an object of the class. The `(...)` makes a reference
+and does not call the method. A `callable` with no route throws a `RuntimeError` when the program runs.
+A params array in a variable that leaves out a capture throws a `RuntimeError` too.
 
 The compiler checks the type of each value written in the params array. A value whose type the
 parameter cannot take is `E1010`, such as a `Date` for a `uint` capture. A `string` value always
 compiles. `"x"` for a `uint` capture gives the link `/x`, and that link does not match the route.
-A value of a class that implements `Parses` is written as the text its `format` method returns. Any
-other object throws a `RuntimeError`.
+A value of a class that implements `Parses` is written as the text its `format` method returns. An
+object that is neither a `Parses` object nor one of the time values above throws a `RuntimeError`.
 
 A capture value is encoded for one segment, so `x/y?z#` becomes `x%2Fy%3Fz%23`. The server does not accept
 `%2F` in a path, so put a value that can contain a `/` in the query string. An empty string gives an
@@ -1642,8 +1652,8 @@ empty segment. A space is `%20` in the path and `+` in the query string, and `&`
 `%26`.
 
 For the route `/u/{name?}`, a params array without `name` gives the link `/u`. A `null` value for `name`
-gives `/u/`, and this route matches both links. A `null` value for a `#[Core\Query]` key leaves
-that key out of the query string.
+gives `/u/`. This route matches both links, and for both the parameter `$name` has its default value. A
+`null` value for a `#[Core\Query]` key leaves that key out of the query string.
 
 `Core\Router::urlAbsolute` builds a link that starts with the address of your site, such as
 `https://example.com`. The address is the `origin` setting of the `[[app]]` block in `nvs.toml`.
@@ -3089,31 +3099,26 @@ orders of 2026-03-14 since the start of the day
 # `#[Core\Command]` and `#[Core\Option]`: the command table
 
 `#[Core\Command]` makes a static method a command for the command line, and `#[Core\Option]` makes
-one of its parameters an option. The compiler collects every command into one table and checks it.
+one of its parameters an option. The compiler checks every command.
 
-A command needs a `name:`, the word that selects it, and the name is unique in the program. A
+A command needs a `name:`, the word that selects it. Each name is unique in the program. A
 parameter without `#[Core\Option]` gets its value from its position after the command's name. A `bool`
 option is a flag: it is `true` when the user writes it.
 
-The words on the command line are text, so each parameter needs a type that text converts to. A
-`tainted string` is text from outside your program, which your code must check before use. These
-types are allowed:
+The words on the command line are text, so each parameter needs a type that text converts to:
 
-- `tainted string`, `int`, `uint`, `decimal`, `bool`, an enum or `Core\Uuid`,
+- `tainted string` (text from outside that your code must check before use),
+- `int`, `uint`, `decimal`, `bool`, an enum or `Core\Uuid`,
 - a set of allowed values such as `'a'|'b'`,
 - a time value in ISO form, such as `2026-03-14`,
-- your own class that implements the interface `Parses`. Its `parse` method makes the object from
-  the text.
+- your own class that implements `Parses`.
 
-The last parameter without `#[Core\Option]` may be an `array<tainted string>`. It gets all remaining
-words. A word that does not convert is a usage error. The method returns `void` or the exit status as a `uint`.
+A word that does not convert is a usage error. The last parameter without `#[Core\Option]` may be an
+`array<tainted string>`. It gets all remaining words. The method returns `void`, or the exit status
+as a `uint`.
 
 `Core\Command::run()` calls the command that the first word names. `Core\Command::help` returns the
-help page of one command, or the list of all commands. `Core\Attributes::get` reads the fields of a
-command or an option.
-
-The fourth example does not compile. The fifth reads a date and a time
-from the command line.
+help text.
 
 `#[Core\Command]` has two fields, `name` and `about`. A command with no `name` is `E0767`, and a
 `name` that is not a string is `E0401`. `about` is optional. `#[Core\Option]` has three fields,
@@ -3150,7 +3155,8 @@ Novis does not add a `--help` option to your commands, so `deploy --help` is a u
 help page with `Core\Command::help`.
 
 A time value is a `Core\Time\Date`, `TimeOfDay`, `Instant` or `DateTime`. A `DateTime` needs its time
-zone, as in `2026-03-14T09:00:00+01:00[Europe/Vienna]`.
+zone, as in `2026-03-14T09:00:00+01:00[Europe/Vienna]`. For a class that implements `Parses`, its
+`parse` method makes the object from the text.
 
 `Core\Attributes::get<Core\Command>` returns the `name` and `about` of one command.
 `Core\Attributes::get<Core\Option>` returns the fields of one option.
@@ -3377,19 +3383,20 @@ exit status 0
 
 # `Core\Program::classes<T>()`: every class that matches a query
 
-`Core\Program::classes<T>()` returns one row for every class in your program that is a `T`. `T` is an
-interface or a class of your program, with no type arguments. `Iterator<int>` is `E0743`. Novis finds the classes while it compiles your program. A class joins the list when it
-implements or extends `T`. A class under an `autoload` folder joins it only when that
-`autoload` call has the option `discoverable: true`.
+`Core\Program::classes<T>()` returns one row for every class in your program that implements or
+extends `T`. `T` is an interface or a class of your program. Any other type does not compile. Novis
+finds the classes while it compiles your program. A class in an `autoload` folder is in the list
+only when that `autoload` call has the option `discoverable: true`. An `abstract` class is never in
+the list.
 
 Each row is a `Core\Program\FoundClass`. `$class->name` is the full class name, and
-`$class->create()` creates a new object of the class. The array is sorted by the full class name. An `abstract` class is not in the list.
+`$class->create()` creates a new object of the class. The array is sorted by the full class name.
 
 You can add filters in braces after the type: `classes<Plugin>({ hasMethod: 'render' })`. A class
 must match every filter. `hasMethod` and `declares` test for a method. `withAttribute` tests for an
 attribute on the class, on a method or on a property. `inNamespace` tests the namespace. `alsoIs`
-is a list of more interfaces or classes, and the class must implement or extend all of them. Each filter value must be
-written in the call, such as `'render'`. A variable is not allowed.
+lists more interfaces or classes that the class must implement or extend. Write each filter value
+directly in the call, such as `'render'`. A variable is not allowed.
 
 With `withAttribute`, each row also has `matches`. It lists every place the attribute is written,
 with the attribute's values.

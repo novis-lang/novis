@@ -496,8 +496,9 @@ const CARD: ClassDoc = ClassDoc {
 };
 
 const OPEN_DOC: MethodDoc = MethodDoc {
-    short: "Connects to the server of the block `[file_transfer.<endpoint>]`. The connection is \
-            closed when the request or the script ends.",
+    short: "Connects to the server of the block `[file_transfer.<endpoint>]` in `nvs.toml`. A \
+            block with a `directory` line opens a folder on disk in place of a server. The \
+            connection is closed when the request or the script ends.",
     params: &[ParamDoc {
         name: "endpoint",
         desc: "The name of the block, such as `partner` for `[file_transfer.partner]`. It must \
@@ -515,11 +516,12 @@ const OPEN_DOC: MethodDoc = MethodDoc {
             error: "IOError",
             desc: "The server cannot be reached or does not accept the sign-in, or the \
                    `directory` of the block does not exist. Or the server does not answer within \
-                   the `timeout` of the block. \
-                   The setting `[file_transfer.<endpoint>.pool] max` is the highest number \
-                   of open connections for each CPU core. When all of them are busy, `open` \
-                   waits for the time in the setting `acquire` of the same block. Then it \
-                   throws this error. On a server, the error is also thrown when the request already has too many files, connections and pipes open.",
+                   the `timeout` of the block, which is 30 seconds by default. Or all \
+                   connections of the block stay busy for too long. The settings `max` and \
+                   `acquire` in `[file_transfer.<endpoint>.pool]` limit the number of \
+                   connections for each CPU core and the time to wait for a free one. On a \
+                   server, the error is also thrown when the request already has too many files, \
+                   connections and pipes open.",
         },
     ],
 };
@@ -533,8 +535,9 @@ const CONNECTION_CARD: ClassDoc = ClassDoc {
 const PATH_PARAM: ParamDoc = ParamDoc {
     name: "path",
     desc: "The path, such as `in/orders.csv`. It is relative to the folder `root` of the \
-                   `[file_transfer.<name>]` block in `nvs.toml`. When the block has a \
-                   `directory`, the path is relative to that folder.",
+           `[file_transfer.<name>]` block in `nvs.toml`. A block can also have a `directory` (a \
+           folder on disk that replaces the server). The path is then relative to the \
+           `directory`.",
     shape: &[],
 };
 
@@ -556,10 +559,13 @@ const LIST_DOC: MethodDoc = MethodDoc {
             `..` or a name that contains `/`. Use it in a `foreach` loop.",
     params: &[ParamDoc {
         name: "folder",
-        desc: "The folder, relative to the block's `root`. An empty string is the `root` itself.",
+        desc: "The folder, relative to the `root` or the `directory` of the \
+               `[file_transfer.<name>]` block in `nvs.toml`. An empty string is that folder \
+               itself.",
         shape: &[],
     }],
-    ret: "One `Core\\FileTransfer\\Entry` per item, in the order the server sends them.",
+    ret: "One `Core\\FileTransfer\\Entry` per item, in the order the server sends them. The \
+          server sends the names, so they are `tainted` (data from outside your program).",
     errors: &[
         PATH_ERROR,
         ErrorDoc {
@@ -574,15 +580,18 @@ const LIST_DOC: MethodDoc = MethodDoc {
 
 const WALK_DOC: MethodDoc = MethodDoc {
     short: "Gives every file and folder below the folder `$folder`. Use it in a `foreach` loop. \
-            Each step reads at most one folder. A link is given, and the walk does not go into \
-            it. The walk does not give `.`, `..` or a name that contains `/`.",
+            Each step reads at most one folder. A symbolic link is one item, and the loop does \
+            not read the folder it points to. The loop does not give `.`, `..` or a name that \
+            contains `/`.",
     params: &[ParamDoc {
         name: "folder",
-        desc: "The folder, relative to the block's `root`. An empty string is the `root` itself.",
+        desc: "The folder, relative to the `root` or the `directory` of the \
+               `[file_transfer.<name>]` block in `nvs.toml`. An empty string is that folder \
+               itself.",
         shape: &[],
     }],
-    ret: "One `Core\\FileTransfer\\Entry` per item. A folder comes first, then everything in \
-          it. The items of one folder come in name order.",
+    ret: "One `Core\\FileTransfer\\Entry` per item. The loop gives a folder first and then \
+          everything in it. The items of one folder come in name order.",
     errors: &[
         PATH_ERROR,
         ErrorDoc {
@@ -636,11 +645,11 @@ const READ_BYTES_DOC: MethodDoc = MethodDoc {
             error: "IOError",
             desc: "The file does not exist, or the server does not answer. `readBytes` also \
                    throws this error when the file is larger than the memory the request can \
-                   still use under its memory limit. It throws before it reads any byte when the \
-                   server gives the correct size. Without a correct size, it throws during the \
-                   download. Use `readStream` for such a file. Over FTPS, a server must end the \
-                   download with the TLS message `close_notify`. Without it, `readBytes` throws \
-                   this error, because the end of the file may be missing.",
+                   still use under its memory limit. For such a file, use `readStream`. If the \
+                   server gives the correct size of the file, the error comes before the \
+                   download. Otherwise, it comes during the download. Over FTPS, a server must \
+                   end the download with the TLS message `close_notify`. Without it, `readBytes` \
+                   throws this error, because the end of the file may be missing.",
         },
         CLOSED_ERROR,
     ],
@@ -648,12 +657,15 @@ const READ_BYTES_DOC: MethodDoc = MethodDoc {
 
 const READ_STREAM_DOC: MethodDoc = MethodDoc {
     short: "Reads the file `$path` in chunks of at most 64 KiB. Use it in a `foreach` loop, or \
-            pass it to a method that takes `Core\\Bytes::Chunks`.",
+            pass it to a method that takes chunks of bytes (`Core\\Bytes::Chunks`), such as \
+            `Core\\Csv::rows`.",
     params: &[
         PATH_PARAM,
         ParamDoc {
             name: "offset",
-            desc: "The first byte to read. Use it to continue a download that stopped.",
+            desc: "The position of the first byte to read. The default is `0`. To continue a \
+                   download that stopped, pass the number of bytes you already have. If that is \
+                   the whole file, the loop gets no chunks.",
             shape: &[],
         },
     ],

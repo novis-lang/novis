@@ -1,5 +1,5 @@
 <?nvs
-// Shows how to list the jobs that failed for good, with the reason each one failed.
+// Shows how to list the jobs that failed and do not run again, with the reason each one failed.
 use Core\Queue;
 use Core\Queue\State;
 
@@ -24,7 +24,7 @@ SQL;
 $db->execute($jobs, []);
 $db->execute($dead, []);
 
-// Two mails are added. No worker (the part of the server that runs queued jobs) runs here.
+// This adds two jobs that send a mail. No worker (the part of the server that runs queued jobs) runs here.
 // The SQL below moves both jobs to the table of failed jobs. A worker does this after the last attempt fails.
 Queue::push('jobs/send-mail.nvs', { queue: 'mail', arguments: ['to' => 'ana@example.com'] });
 Queue::push('jobs/send-mail.nvs', { queue: 'mail', arguments: ['to' => 'ben@example.com'] });
@@ -39,7 +39,7 @@ from nvs_jobs
 SQL, []);
 $db->execute('delete from nvs_jobs', []);
 
-// A dead job is a job that failed and does not run again. `State::Dead` lists the dead jobs.
+// `State::Dead` is the state of a job that failed and does not run again. `jobs` lists these jobs.
 // `lastError()` gives each reason. The newest job is first: `mailbox 2 is full`, then `mailbox 1 is full`.
 foreach (Queue::jobs('mail', State::Dead, 100) as var $job) {
     echo $job->attempts(), ' attempts, last error: ', $job->lastError()?->message() ?? 'none', "\n";

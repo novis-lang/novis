@@ -3,20 +3,20 @@
 // and the name of the session cookie:
 //
 //     [session]
-//     backend     = "shared"   # or "db"; no other value is allowed
-//     short_lived = "2h"
-//     long_lived  = "180d"
+//     backend     = "shared"       # the store of `[cache.shared]`; or "db", a SQLite file
+//     short_lived = "2h"           # how long a value such as a login is kept without use
+//     long_lived  = "180d"         # how long a value such as a language is kept without use
 //     cookie      = "nvs_session"
 
-// This file does not write `[session]`, so every key has its default. The default of
-// `backend` is `"db"`, a SQLite file. For this key, `get` returns `null` when the default is used.
+// This example has no `[session]` block, so every key has its default. The default of `backend`
+// is `"db"`. `Core\Config::get` returns `null` for `backend` when the block does not set it.
 echo 'records live in: ', Core\Config::get('session.backend') ?? '(not set, so it is the SQLite file)', "\n";
 echo 'short-lived for: ', Core\Config::get('session.short_lived') ?? '(no value)', "\n";
 echo 'long-lived for:  ', Core\Config::get('session.long_lived') ?? '(no value)', "\n";
 echo 'cookie name:     ', Core\Config::get('session.cookie') ?? '(no value)', "\n";
 
-// A program cannot change a setting in `[session]`. `set` does not compile with such a name
-// in quotes. Below, each name is in a variable, so `set` runs and returns `false`.
+// A program cannot change a setting in `[session]`. `Core\Config::set` does not compile with such a
+// name in quotes. Below, each name is in a variable, so the call runs and returns `false`.
 
 // This tries to keep sessions in the memory of the server process. That is not allowed,
 // because the next request may run in another process.

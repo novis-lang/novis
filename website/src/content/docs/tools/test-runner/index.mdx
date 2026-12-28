@@ -86,7 +86,8 @@ A test with `#[Property]` runs 100 times. Each time, Novis generates new values 
 `gen:` gives the range of each value. When a call fails, Novis looks for the smallest input that
 still fails.
 
-This method has a bug. It should never return more than `10`, but it checks against `100`:
+The method `limit` has a bug. It should never return more than `10`. But it compares `$level` with
+`100`, so it returns a value such as `39` unchanged:
 
 <Snippet src="tools/test-runner/property/volume.nvs" />
 

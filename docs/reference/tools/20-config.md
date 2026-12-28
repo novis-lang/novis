@@ -47,18 +47,19 @@ wall_time=unset
 
 # The blocks the binary accepts
 
-Every directive is written in a block. The root table has no directives. The table below lists
-every block the parser accepts. Any other block with a setting in it stops the load with the error `E0601`. An unknown block
-with no setting in it gives the warning `W1024`, and Novis ignores the block.
+Every setting is written in a block. A setting outside a block is the error `E0601`. The table below
+lists every block that Novis accepts. Any other block with a setting in it stops the start with the
+error `E0601`. An unknown block with no setting in it gives the warning `W1024`, and Novis ignores the
+block.
 
 | Block | Contains |
 |---|---|
-| `[limits]`, `[limits.hard]` | resource limits and their ceilings (below) |
-| `[mode]` | `default`, `ceiling` (below) |
-| `[capabilities]` | capability grants (below) |
-| `[[app]]` | a per-application block: `root` or `entry`, `mode`, `origin`, `[app.limits]`, `[app.limits.hard]`, `[app.capabilities]` (below) |
-| `[[include]]` | `path`, `dir`, `optional` (below) |
-| `[cache.memory]`, `[cache.shared]` | `Core\Cache`'s two caches: `max_size`, `fill_wait`; `url`, `timeout`. The compiled-artifact cache is not here. It is `[opcache]`'s `file_cache_dir` (the `nvs` command chapter) |
+| `[limits]`, `[limits.hard]` | the resource limits of a request, and the highest value a request may raise each one to |
+| `[mode]` | `default`, the mode a program starts in, and `ceiling`, the least strict mode it may change to. A mode is `"production"` or `"development"` |
+| `[capabilities]` | what a program may do outside its own memory, such as `fs.read` |
+| `[[app]]` | the settings of one application: `root` or `entry`, `mode`, `origin`, `[app.limits]`, `[app.limits.hard]`, `[app.capabilities]` |
+| `[[include]]` | reads other configuration files: `path`, `dir`, `optional` |
+| `[cache.memory]`, `[cache.shared]` | the two caches of `Core\Cache`. `[cache.memory]` has `max_size` and `fill_wait`. `[cache.shared]` has `url`, `password`, `password_file`, `database` and `timeout`. The folder for compiled code is another cache, and `[opcache] file_cache_dir` sets it |
 | `[db.<name>]` | `driver`, `path`, `host`, `port`, `user`, `password`, `password_file`, `database`, `tls_ca_file`, `statement_cache`, `time_zone`, `slow_query`, `journal_mode`, `pool` |
 | `[db.<name>.pool]` | `max`, `idle`, `lifetime`, `acquire`: the connection pool's bounds, written as a table. `pool = false` turns the pool off |
 | `[db] pool` | `pool = false` in `[db]` turns the pool off for every database connection, also for `Core\Db::open`. The pool's bounds go in `[db.<name>.pool]` |
@@ -73,7 +74,7 @@ with no setting in it gives the warning `W1024`, and Novis ignores the block.
 | `[http]` | `[http.errors] detail`; `[http.headers]`; `[http.cors]`; `[http.cookies]`; `[http.client]` |
 | `[tls.client]` | `roots`, `min_version`: the certificates every TLS client trusts, and the lowest TLS version. [TLS connection errors](/guides/how-to-use/tls-connections/) says what each failed connection means, and which setting fixes it |
 | `[server]`, `[[server.mount]]` | the web server's listen addresses, timeouts and mounts |
-| `[debug]`, `[metrics]`, `[trace]`, `[opcache]`, `[deferred]` | the settings of each, on their own pages. [`[debug] mode`](/reference/config/debug/#debug-mode) lists the probes that are on, such as `"profile"` and `"coverage"`. `[debug] tls_cert_file` and `tls_key_file` name the certificate of the debug viewer. [TLS connection errors](/guides/how-to-use/tls-connections/) says what the viewer prints when a browser does not trust it. [`[debug.remote]`](/reference/config/debug/#debug-remote) lists the developers who may read a server's debug records, and [`[[debug.server]]`](/reference/config/debug/#debug-server) lists the servers a developer's viewer connects to. [The debug viewer](/tools/debug-viewer/#debug-a-server) shows both |
+| `[debug]`, `[metrics]`, `[trace]`, `[opcache]`, `[deferred]` | the settings of each, on their own pages. [`[debug] mode`](/reference/config/debug/#debug-mode) lists the probes that are on. A probe records what a program does while it runs. Examples are `"profile"` and `"coverage"`. `[debug] tls_cert_file` and `tls_key_file` name the certificate of the debug viewer. [TLS connection errors](/guides/how-to-use/tls-connections/) says what the viewer prints when a browser does not trust it. [`[debug.remote]`](/reference/config/debug/#debug-remote) lists the developers who may read a server's debug records, and [`[[debug.server]]`](/reference/config/debug/#debug-server) lists the servers a developer's viewer connects to. [The debug viewer](/tools/debug-viewer/#debug-a-server) shows both |
 | `[[extension]]`, `[[schedule]]` | extension paths; scheduled scripts |
 | `[ext.<name>]` | the settings of one extension. The extension's manifest lists the keys and their types. The server does not start when the block has a key that the manifest does not list. It also does not start when no loaded extension uses the block |
 
@@ -81,7 +82,7 @@ A `[mail.<name>]` block has these keys:
 
 - The server and the sender: `host`, `port`, `from`, `from_name` (the name the receiver sees), `return_path` (the address that bounced mail goes to) and `timeout`.
 - The sign-in: `user`, `password`, `password_file` and `auth`. `auth` is `plain`, `login` or `xoauth2`.
-- `tls` is `implicit`, `starttls` or `none`. On port 465 the default is `implicit`. On another port the default is `starttls` when the block has sign-in keys, and `none` when it does not. If that `none` is a default and `host` is another machine, each start gives the warning `W1042`.
+- `tls` is `implicit`, `starttls` or `none`. On port 465 the default is `implicit`. On another port the default is `starttls` when the block has sign-in keys, and `none` when it does not. When `tls` is not set, the default is `none` and `host` is another machine, each start gives the warning `W1042`. To send without encryption and without the warning, write `tls = "none"`.
 - For `xoauth2`: `oauth_token_url`, `oauth_client_id`, `oauth_client_secret`, `oauth_client_secret_file`, `oauth_scope`, `oauth_refresh_token` and `oauth_refresh_token_file`.
 - To sign each message with DKIM: `dkim_selector`, `dkim_key_file` and `dkim_domain`.
 - `capture = true` keeps each message and sends nothing. `pool` sets the bounds of the kept connections, as `[mail.<name>.pool]` in the table above.
@@ -126,8 +127,8 @@ the key and the grant. With `tls_verify = false`, another machine on the network
 the server. It can then read the queries and the results. SQL Server sends the password in a form
 that is easy to decode, so that machine can also read the password.
 
-Every accepted key is stored, reported by `nvs config dump`, and readable from a program with
-`Core\Config::get`.
+`nvs config dump` prints every setting, and a program reads one with `Core\Config::get`. This is also
+true for a setting that the current command does not use, such as `[server] listen` under `nvs run`.
 
 # Values and units
 
@@ -173,7 +174,7 @@ now 90
 `[limits]` sets the limits a request **starts with**. `[limits.hard]` sets the **highest value** a
 request may raise a limit to with `Core\Config::set`. When `[limits.hard]` does not set a key, the
 highest value is the value the request started with. So a program can lower that limit, but it
-cannot raise it. There is one exception. A command-line run (`nvs run`, a command, `nvs test`) with
+cannot raise it. There is one exception. A command-line run, such as `nvs run` or `nvs test`, with
 no `[limits.hard] memory` may raise its own `memory` to any value. On a server, a request, a
 connection, a scheduled script and a queued job cannot raise a limit above its highest value.
 
@@ -206,8 +207,9 @@ The value `0` is an error for `memory`, `max_output`, `cpu_time`, `wall_time`, `
 `max_tasks`, `max_output`, `max_regex_steps` and `max_multipart_parts`.
 
 A request that goes over `memory`, `cpu_time`, `wall_time`, `max_tasks` or `max_output` does **not throw
-an exception**, so the program cannot `catch` it. The request stops. The handler registered with `Core\Fatal::onLimit` runs, using the reserve if
-there is one. `FATAL: …` is written to standard error, and `nvs run` exits with `1`. Output
+an exception**, so the program cannot `catch` it. The request stops. The handler registered with
+`Core\Fatal::onLimit` runs. It may use the memory and the time that `fatal_reserve_memory` and
+`fatal_reserve_time` keep for it. `FATAL: …` is written to standard error, and `nvs run` exits with `1`. Output
 already written to standard output stays.
 
 ```toml file=nvs.toml
@@ -234,9 +236,10 @@ before the cap
 ends. Only `wall_time` stops a request that waits a long time for a slow query.
 
 Set `cpu_time` lower than `wall_time`. Otherwise a loop that never ends reaches `wall_time` first.
-One kind of request is different: it starts scripts with `on: "worker"`, and they run on other
-processor cores at the same time. Novis adds up the processor time of all of them. So such a request
-can reach `cpu_time` before `wall_time`, also when `cpu_time` is the higher value.
+One kind of request is different. It starts scripts with `spawn script` and the option
+`on: "worker"`, and these scripts run on other processor cores at the same time. Novis adds up the
+processor time of all of them. So such a request can reach `cpu_time` before `wall_time`, also when
+`cpu_time` is the higher value.
 
 A request that needs more time, such as a large report, raises its own limit with
 `Core\Config::set("cpu_time", "40s")`, up to `[limits.hard]`. The starting value stays the same for
@@ -273,42 +276,51 @@ allowed hosts, and `[server] development_hosts` adds more.
 # `[capabilities]`
 
 A capability is a named permission. A program needs one for every effect outside its own memory,
-such as reading a file, writing a file or starting another script. Some capabilities have a default
-that depends on how the program runs: on the command line or in a server.
+such as reading a file, writing a file or starting another script. A grant is a line under
+`[capabilities]` in `nvs.toml` that gives a capability to the program.
 
-Files have their own defaults. A command-line run (`nvs run`, `nvs test`) may read and write every
-file. Server work may read the files in its app folder, except `nvs.toml` and files whose name
-starts with `.` (such as `.env`). It may write only in the directories `Core\IO::createTemporaryDirectory` made for it.
+Some capabilities have a default, so they need no grant. The default can depend on how the program
+runs: on the command line, or as server work. Server work is what `nvs serve` starts, such as a
+request or a scheduled script. The app folder is the folder of the program's entry file. When
+an `[[app]]` block with a `root` applies to that file, the app folder is that `root`.
 
-Outbound connections have a default too. Every run may connect to any public host. A loopback
-address (`127.0.0.1`, `::1`) is allowed on a command-line run, and in server work when the
-configuration sets `[mode] default = "development"`. Every other private address needs a grant: its address or range in `[capabilities.net] internal`.
+**Files.** A command-line run (`nvs run`, `nvs test`) may read and write every file.
+Server work may read the files in its app folder, except `nvs.toml` and files whose name
+starts with `.` (such as `.env`).
+It may write only in the directories `Core\IO::createTemporaryDirectory` made for it.
 
-A command-line run may start any program. A bare name such as `git` is looked up on `PATH`. Novis
-skips a relative folder in `PATH`. Server
-work starts a program only when `[capabilities.process] exec` lists it. In `exec = ["git"]` the name is looked up on `PATH` when the
-configuration loads. If the name is not found, the configuration does not load. To list a folder,
-end it with a slash, such as `"bin/"`. Without the slash, Novis reads it as a program name.
+**Outbound connections.** Every run may connect to any public host. A loopback address (`127.0.0.1`,
+`::1`) is allowed on a command-line run. It is allowed in server work when the configuration sets
+`[mode] default = "development"`. Every other private address needs a grant: its address or range in
+`[capabilities.net] internal`.
 
-Every run may spawn a script inside its app folder, except below a folder whose name starts with `.`
-or a directory `Core\IO::createTemporaryDirectory` made. A script anywhere else needs a `script.spawn` grant.
+**Programs.** A command-line run may start any program. A bare name such as `git` is looked up on
+`PATH`. Novis skips a relative folder in `PATH`. Server work starts a program only when
+`[capabilities.process] exec` lists it. In `exec = ["git"]`, the name is looked up on `PATH` when the
+configuration loads. If the name is not found, the configuration does not load. To list a folder, end
+it with a slash, such as `"bin/"`. Without the slash, Novis reads it as a program name.
 
-Every run may read environment variables. A package may read them only when its `[grants]` list
-contains `"env"`.
+**Scripts.** Every run may start a script of its app folder with `spawn script`. This does not include
+a script in a folder whose name starts with `.`. It also does not include a script in a directory that
+`Core\IO::createTemporaryDirectory` made. Any other script needs a `script.spawn` grant.
 
-Every other capability is **denied** until you write a grant for it. A grant is a key under
-`[capabilities]`. A key you write replaces its default, so `false` and an empty list both deny.
-This table is the complete list of capabilities:
+**Environment variables.** Every run may read them. Write `env = false` under `[capabilities]` to
+forbid it. A package is a folder of code with its own `package.toml`. It may read them only when its
+line in the `[grants]` table of your application's `package.toml` contains `"env"`.
+
+Every other capability is **denied** until you write a grant for it. A key you write
+replaces its default, so `false` and an empty list both deny. This table is the complete list of
+capabilities:
 
 | Capability | Guards | Scope of a grant |
 |---|---|---|
 | `fs.read` | `Core\IO::read` and every other read | the directories readable |
 | `fs.write` | `Core\IO::write` and every other write | the directories writable |
-| `script.spawn` | `spawn script` | the directories a target script may live under |
+| `script.spawn` | starting another script with `spawn script` | the directories a target script may live under |
 | `net.connect` | outbound connections | the hosts reachable |
-| `net.listen` | binding an endpoint | the `address:port` endpoints the program may bind. Each one must match exactly. A `net.connect` grant does not allow binding |
-| `net.local` | connecting to or binding a socket path | the paths or directories reachable. `net.connect` and `net.local` are separate grants |
-| `net.internal` | connecting to a private or loopback address | the addresses or CIDR ranges reachable. It is written as `internal` under `[capabilities.net]` |
+| `net.listen` | listening on an address and a port | the `address:port` pairs the program may listen on. Each one must match exactly. A `net.connect` grant does not allow listening |
+| `net.local` | connecting to a Unix socket, or listening on one | the paths or directories reachable. `net.connect` and `net.local` are separate grants |
+| `net.internal` | connecting to a private or loopback address | the addresses or address ranges reachable, such as `"172.18.0.0/16"`. It is written as `internal` under `[capabilities.net]` |
 | `net.connect_to` | a call that names the host's address itself with `connectTo` | the hosts |
 | `net.downgrade` | following a redirect from `https` to `http` | the hosts |
 | `process.exec` | starting a subprocess | the programs runnable |
@@ -321,9 +333,9 @@ This table is the complete list of capabilities:
 | `imap.connect` | opening an `[imap.<name>]` block with `Core\Imap::open` | the block names |
 | `file_transfer.connect` | opening a `[file_transfer.<name>]` block with `Core\FileTransfer::open` | the block names |
 | `cache.shared` | the store that `[cache.shared] url` names, used by `Core\Cache::shared()` and `Core\RateLimit::consume` | `true` or `false`: a deployment has one shared store |
-| `tls.anchors`, `tls.pin`, `tls.any_name`, `tls.insecure` | a TLS check that is less strict: a call's own certificates, a public key hash, no host name check, no check at all, in this order. The same grants apply to the TLS keys of a client block | the hosts |
+| `tls.anchors`, `tls.pin`, `tls.any_name`, `tls.insecure` | a TLS check that is less strict. `tls.anchors` lets a call trust its own certificates. `tls.pin` lets it accept a server by the hash of its public key. `tls.any_name` turns off the check of the host name. `tls.insecure` turns off the whole certificate check. The same grants apply to the TLS keys of a client block | the hosts |
 | `queue.purge` | removing a queue's rows with `Core\Queue::delete` and `purge` | the queue names |
-| `env` | reading environment variables with `Core\Env::get`, `secret` and `all`, and `Core\Config::secret` | `true` or `false`; write `env = true` under `[capabilities]` |
+| `env` | reading environment variables with `Core\Env::get`, `secret` and `all`, and `Core\Config::secret` | `true` or `false`, as `env = false` under `[capabilities]`. The default is `true` |
 
 `nvs.toml` accepts every capability in this table.
 
@@ -420,14 +432,19 @@ exception and no `connect` entry.
 
 # Extension grants: what a component may reach
 
-An extension can read files, write files and send HTTP requests only when it is granted that.
-Three parties decide, and the extension gets only what all three allow:
+An extension can read files, write files and send HTTP requests only when it is granted that. The
+extension gets only what all of these allow:
 
 1. The `grants` key of the extension's `[[extension]]` entry in `nvs.toml`.
 2. The extension's manifest: a description inside the `.nvsx` file. It lists the files and hosts that
    the extension asks for.
-3. The program that calls the extension. Its capabilities, such as `fs.read` in the `[capabilities]`
-   block, are read at the moment of the call.
+3. The program that calls the extension. Novis checks the capabilities that the program has when it
+   makes the call, such as `fs.read` in the `[capabilities]` block.
+4. The line for the calling package in `[grants]`, in your application's `package.toml`. This is only
+   for a call from a package or another namespace with such a line. The line must list `fs.read` for an
+   extension that asks to read files. It must list `fs.read` and `fs.write` for one that asks to write,
+   and `net.connect` for one that asks for hosts. Otherwise the call does not compile. An extension can
+   also contain Novis code. That code is a package too, so it needs its own line.
 
 ```toml
 [[extension]]
@@ -452,9 +469,9 @@ reads only there, even when `grants` names `data/geo/`. A `write` folder needs b
 
 A file outside the granted folders, or a host that is not granted, is an error in the extension.
 How the extension reports it is up to the extension. An extension cannot use `..` or a symbolic link
-to open a file outside a granted folder. It also cannot open the closed folders that
-`[capabilities]` lists. On a server, its open files count toward the files that one request may have
-open, at most 4,096.
+to open a file outside a granted folder. No grant opens the folders `cache` and `run` in the data
+folder, or the folder that `[opcache] file_cache_dir` names. On a server, its open files count toward
+the files that one request may have open, at most 4,096.
 
 # `[[app]]` — per-application blocks
 
@@ -562,19 +579,32 @@ echo Core\Config::get('memory'), "\n";
 
 # Trust
 
-A configuration file grants capabilities, so it is part of the program's trust boundary. The rule
-is that no file the tree reads — nor the directory holding it, nor a secret file it names — may be
-writable by any account other than the one the runtime runs as; a file that fails this is refused
-with `E0607`. The check belongs to a served host reading its tree as the serving account. In this
-build neither `nvs run` nor `nvs config check` applies it: `nvs run` executes a program the same
-person chose, from a working directory they chose, and an offline audit on another machine cannot
-answer the question the check asks.
+A configuration file says what a program may do, such as read files or connect to a host. A person who
+can change the file can give the program more rights. So `nvs serve` checks who can change its
+configuration. It makes this check when it starts, and each time it applies a changed file.
 
-The server also checks its session file, `sessions/session.sqlite` in the data folder. If another
-account can write to it, `Core\Session` throws an `IOError`.
+The server checks these files, and the folder of each one:
 
-A tree that passes on Linux. Only `root` can write, and the group `novis` that runs the server can
-read:
+- every configuration file, with the files that an `[[include]]` block reads
+- each secret file that the configuration names, such as `password_file`
+- each certificate file that the configuration names, such as `tls_ca_file`
+
+When a path goes through a symbolic link, the server also checks the folder of the link.
+
+A file or folder passes when both of these are true:
+
+- Its owner is the account that runs the server, or an administrator. On Linux and macOS that is
+  `root`. On Windows it is `Administrators`, a member of `Administrators`, or `SYSTEM`.
+- No other account can write to it. On Linux and macOS, neither the group nor other accounts may have
+  the right to write.
+
+When the check fails at the start, the server does not start. The error is `E0607`. When it fails for a
+changed file, the server keeps the configuration it has and writes `E0607` to the log. Other accounts
+may read a configuration file. When others can read a secret file, the server prints a warning and
+starts.
+
+These files pass on Linux when the server runs as an account in the group `novis`. Only `root` can
+write to them, and the group can read them:
 
 ```text
 drwxr-x---  root  novis  /opt/novis/config/
@@ -586,8 +616,19 @@ drwxr-x---  root  novis  /opt/novis/config/conf.d/
 `chmod 0664 /opt/novis/config/nvs.toml` gives the group the right to write, and the next start
 fails with `E0607`.
 
+`nvs run`, `nvs test` and `nvs check` do not check who can change the configuration. `nvs config check`
+does it only with `--as <account>`. Give it the account that runs the server:
+
+```text
+nvs config check --as novis /opt/novis/config/nvs.toml
+```
+
+The server also checks the file in which it keeps the sessions. That is `sessions/session.sqlite` in
+the data folder, which is `.nvsdata` next to the `nvs` program by default. If another account can
+write to it, `Core\Session` throws an `IOError`.
+
 [Installing on a host](#tools-install) lists the permissions that pass, the commands that set them
-on Windows and on Linux, and what each refusal message means.
+on Windows and on Linux, and what each error message means.
 
 # Secrets from files
 
@@ -620,7 +661,8 @@ value came from. So an audit can check the file without seeing the credential.
 returns the path as it was written, so a program can say where a credential came from without
 printing it.
 
-A secret file is part of the trust boundary above. An account that can rewrite it chooses the
+The server checks a secret file in the same way as a configuration file (the section *Trust*). An
+account that can change the file chooses the
 credential the server connects with. So the boot stops with an error when another account can
 **write** a secret file. When another account can only **read** it, the boot gives a warning and
 continues. A Docker Compose secret is mounted `0444`, and a Kubernetes secret volume defaults to
@@ -630,6 +672,10 @@ A credential is used exactly as it was written, and no part of the runtime trims
 begin or end with a space. Such a space is hard to see. Novis never prints the content of a secret file.
 In a TOML line, a space at the end of the value is only one character before the closing quote. So
 the boot warns `W1007`, names the directive, and continues with the value.
+
+A URL in `nvs.toml` must not contain a user name or a password, such as
+`redis://:secret@cache.example.com`. The server does not start, and the error is `E0669`. Write the
+password in `password` or `password_file`.
 
 There is no `${ENV_VAR}` interpolation and no `--set`. A directive's value is written in the file,
 or it is the content of a file the directive names.

@@ -1,30 +1,19 @@
 Checks a URL before your program sends a request to it.
 
 A URL that comes from a user is `tainted`, which means that it is text from outside your program.
-The request methods of `Core\Http\Client`, such as `Core\Http\Client::get`, do not accept it.
-`Core\Http::allowUrl` checks the URL and returns a `Core\Http\Target`. You give this value to a
-request method in place of the URL.
+The methods of `Core\Http\Client`, such as `get`, do not accept it. `Core\Http::allowUrl` checks the
+URL and returns a `Core\Http\Target`. You give this value to the method in place of the URL.
 
 The check has three parts:
 
 - The scheme must be `http`, `https`, `ws` or `wss`.
-- The host must be allowed. The setting `connect` under `[capabilities.net]` in `nvs.toml` lists the
-  allowed hosts. If it is not set, every public host is allowed.
-- The host's addresses must not be inside your own network. The setting `internal` in the same
-  section lists the exceptions.
+- If the `connect` line under `[capabilities.net]` in `nvs.toml` is set, it must list the host.
+- The host's addresses must be public. This computer (`127.0.0.1`) and a local network
+  (`10.0.0.12`) are not allowed. The `internal` line in the same section lists the exceptions.
+  Without it, `127.0.0.1` is allowed from the command line and in development mode.
 
-These addresses are inside your own network:
+The request connects only to the addresses that were checked. The host name is not looked up again.
+A script that you start with `spawn script` can use a target only if it may connect to that host.
 
-- A private address belongs to a local network, such as `10.0.0.12`.
-- A link-local address works only between directly connected computers, such as `169.254.1.1`.
-- A loopback address is the computer that runs your program, such as `127.0.0.1`. If `internal` is
-  not set, loopback is allowed from the command line and in development mode.
-
-The `Core\Http\Target` keeps the addresses that were checked, and the request connects to one of
-them. The host name is not looked up a second time.
-
-You can pass a target to another script that you start with `spawn script`. If that script may not
-connect to other hosts, a request with the target throws a `RuntimeError`.
-
-**Good to know:** a refused URL throws a `RuntimeError`. A slow name lookup throws a `TimeoutError`.
-The examples show allowed and refused URLs.
+**Good to know:** a URL that is not allowed throws a `RuntimeError`. A slow name lookup throws a
+`TimeoutError`.

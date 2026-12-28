@@ -1,7 +1,11 @@
 You can write `tainted`, `secret` or both, in the order `secret tainted string`. They go before
 `string` and `bytes`, and `secret` also goes before `mixed`. `tainted int` and
 `tainted secret string` are syntax errors (`E0102`). You can use them on a parameter, a local
-variable, a property and a return type.
+variable, a property and a return type. The compiler checks both words, so they do not make the
+program slower.
+
+`array<tainted string, int>` is an array of numbers whose keys come from outside your program. A loop
+over it gives each key as a `tainted string`.
 
 A tainted string stays tainted through `.` and interpolation. It also stays tainted through every
 `Core` method that returns text built from it, such as `Core\Str::upper`, `trim` and `split`. A method that

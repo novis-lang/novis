@@ -134,9 +134,9 @@ chat/
 ```
 
 `[server] listen` in `nvs.toml` sets the port of the server to 8144. The other example apps use
-other ports, so you can run them at the same time. `[server.connection]` sets two limits for each
-WebSocket. A message from the browser may have at most 16 KB. A connection with no message for 5
-minutes is closed.
+other ports, so you can run them at the same time. `[server.connection]` sets the limits for each
+WebSocket. For example, a message from the browser may have at most 16 KB. A connection with no
+message for 5 minutes is closed.
 
 `[http.headers]` sets a strict `Content-Security-Policy`. The browser may load scripts and styles
 only from this server, and it may open connections only to this server. The pages have no inline

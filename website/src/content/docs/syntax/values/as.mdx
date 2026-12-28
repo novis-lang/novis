@@ -19,7 +19,8 @@ out of it is tainted (text that the program must not trust yet).
 - `$value as array<string>` gives an `array<tainted string>`.
 - `$value as array<int>` gives an `array<tainted string, int>`: the keys are tainted, and the values are plain.
 - `$value as int`, `as float` and `as bool` give a plain `int`, `float` or `bool`.
-- `$value as secret string` gives a `secret tainted string`.
+- `$value as secret string` gives a `secret tainted string`. A `secret` value is confidential, such as
+  a password, and Novis does not let you print it.
 
 [Tainted input](/guides/how-to-use/tainted-input/) shows how to use tainted text safely.
 

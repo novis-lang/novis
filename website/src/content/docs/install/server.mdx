@@ -200,9 +200,10 @@ file. A file or folder passes the check when both of these are true:
 | | Windows | Linux and macOS |
 |---|---|---|
 | The owner is | the account the server runs as, `Administrators`, a member of `Administrators`, or `SYSTEM` | the account the server runs as, or `root` |
-| Nobody else can write | `Everyone`, `Authenticated Users`, `Users`, `Guests` and `ANONYMOUS LOGON` cannot write to it | the group and others have no write permission |
+| Nobody else can write | no other account or group can write to it, such as `Everyone`, `Users` or one named account | the group and others have no write permission |
 
-A permission for one named account, for example your own, passes the check.
+On Windows, a permission to write for one named account fails the check, unless that account is a member
+of `Administrators`. A permission to read passes.
 
 | Command | Checks | If the check fails |
 |---|---|---|

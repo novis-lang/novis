@@ -175,36 +175,37 @@ const CARD: ClassDoc = ClassDoc {
 const WRITE_DOC: MethodDoc = MethodDoc {
     short: "Writes one log record. Novis writes its own records in the same format, such as \
                    the record of an error that nothing caught. The setting `[log] target` in \
-                   `nvs.toml` says where records go. When it is not set, the record goes to \
-                   standard error. For a server that runs as a service, it then goes to \
-                   `logs/nvs.log` in the data folder instead. A record never appears in the program's \
+                   `nvs.toml` says where records go. Without this setting, a server that runs \
+                   as a service writes to `logs/nvs.log` in its data folder. Every other \
+                   program writes to standard error. A record never appears in the program's \
             output or in a web response. `[log] format` sets the format. `\"json\"` writes one \
             JSON object per line, and `\"text\"` writes plain text. The default is `\"json\"` \
             in production and `\"text\"` in development.",
     params: &[
         ParamDoc {
             name: "level",
-            desc: "How serious the record is. Each case of `Core\\Log::Level` has the number of \
-                   its syslog severity.",
+            desc: "How serious the record is. Each case of `Core\\Log::Level` has the number that \
+                   syslog, the standard log system of Unix, uses for that level. A smaller \
+                   number is more serious.",
             shape: &[],
         },
         ParamDoc {
             name: "message",
-            desc: "What happened, as one plain sentence. A `tainted` value is allowed here, \
-                   because a log often records input from outside. A line break is written as \
+            desc: "What happened, as one plain sentence. A `tainted` value (text from outside \
+                   the program) is allowed here. A line break is written as \
                    `\\n` in JSON and as `␊` in text, so the message always stays on one line. \
                    Every other control character except a tab is replaced by a visible \
-                   character, such as `␛`. A `secret` value does not \
+                   character, such as `␛`. A `secret` value, such as a password, does not \
                    compile here, because people read the log.",
             shape: &[],
         },
         ParamDoc {
             name: "fields",
             desc: "Extra data about the event. It is written as a `fields` object next to the \
-                   message. When it is empty, the record has no `fields` key. The log format \
-                   cannot contain some values, such as `bytes`, a callable or an object that \
-                   contains itself. Such a value is written as text that describes it, and the \
-                   record is still written.",
+                   message. When it is empty, the record has no `fields` key. Some values have \
+                   no form in the log, such as `bytes`, a callable or an object that contains \
+                   itself. Novis writes a text that describes such a value, and the record is \
+                   still written.",
             shape: &[],
         },
     ],

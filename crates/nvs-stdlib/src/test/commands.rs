@@ -96,8 +96,10 @@ pub(crate) const ANSWER_PROCESS: &[CoreOption] = &[
 /// `Core\Test::answerProcess`' reference card — `rule:core-api/reference-card`.
 pub(crate) const ANSWER_PROCESS_DOC: MethodDoc = MethodDoc {
     short: "Sets a fake result for one program. After the first call to `answerProcess`, \
-            `Core\\Process::run` and `Core\\Process::spawn` start no program in this test. They \
-            return the result you gave for the path. A path with no result throws a `LogicError`.",
+            `Core\\Process::run` and `Core\\Process::spawn` start no real program. `run` returns \
+            the result you gave for the path. With `spawn`, `readStdout()` and `readStderr()` \
+            return the output of that result, and `wait()` returns its exit code. A path with no \
+            result throws a `LogicError`.",
     params: &[
         ParamDoc {
             name: "path",
@@ -123,15 +125,15 @@ pub(crate) const ANSWER_PROCESS_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "Nothing. Each call adds one result.",
+    ret: "Nothing. The result is used each time your program runs this path.",
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "`exitCode` is outside the range of a 32-bit integer. It is also thrown when a \
                package calls it outside `nvs test`, and when the call runs in a server. A server \
                call is one in a request, a connection, a scheduled task or a queued job. There is \
                one exception for server code: a request that a test sends with \
-               `Core\\Test::request` may call it. A package here is code that has its own line in \
-               the `[grants]` table of `package.toml`.",
+               `Core\\Test::request` may call it. A package here is a namespace with its own line \
+               in the `[grants]` table of `package.toml`.",
     }],
 };
 

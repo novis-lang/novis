@@ -1,19 +1,18 @@
-`nvs debug` reads the debug records of your requests and runs into one database.
+`nvs debug` collects records of your requests and program runs in one database, and shows them in the
+debug viewer.
 
-With `[debug] store = true` in `nvs.toml`, Novis writes a record of each request, `nvs run` and
-`nvs test`. The records go to files in `debug/spool` in the data folder. `nvs debug` saves the
-records of each file in `debug/index.sqlite` and deletes the file. When it starts, it reads the
-files that were written while it was not running.
+With `[debug] store = true` in `nvs.toml`, Novis writes a record of each request. It also writes one for
+each run of `nvs run` and `nvs test`. The records go to files in the data folder, which is `.nvsdata`
+next to the `nvs` program. `nvs debug` saves them in `debug/index.sqlite` and deletes the files.
 
 In development mode, `nvs serve` starts `nvs debug` when `store` is on, and stops it with the server.
-A production server starts it only when `nvs.toml` has the block `[debug.remote]`. Without it,
-start `nvs debug` yourself.
+A production server does this only when `nvs.toml` has the block `[debug.remote]`. Otherwise, start `nvs debug`
+yourself.
 
-When it starts, `nvs debug` prints the address of the debug viewer. On `127.0.0.1`, the address has
-no token. Run `nvs debug open` to open it in your browser.
+When it starts, `nvs debug` prints the address of the debug viewer. Run `nvs debug open` to open the
+viewer and sign your browser in.
 
 `--once` reads the files that are ready, deletes old records, and exits. `--tail <file>` also reads
 a log file, and each line that is added to it later. Set `[log] format = "json"` for that log.
-`nvs debug` never changes the file.
 
 Only one `nvs debug` runs for a data folder. A second one prints an error and exits with status `1`.

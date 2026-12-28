@@ -1,18 +1,18 @@
-Runs a dead job again. A dead job is a job that failed on every attempt, or that threw
-`Core\Queue\GiveUp`. A `Core\Mail\SendError` whose `kind` is not `TryLater` also makes a job dead.
+Runs a dead job again. A dead job is a job that failed on every attempt. A job is also dead when it
+threw `Core\Queue\GiveUp`, or a `Core\Mail\SendError` whose `kind` is not `TryLater`.
 
 You pass the `Core\Queue\Id` that `Core\Queue::push` returned, or the `id()` of a job from
-`Core\Queue::jobs`. `retry` moves the job back to the queue and returns `true`. The job keeps its
-arguments, its errors, and the grants and limits it was pushed with. Its attempts start again at `0`.
+`Core\Queue::jobs`. `retry` moves the job back to the queue and returns `true`. A worker (the part of
+the server that runs queued jobs) then runs it. The job keeps its arguments, errors, permissions and
+limits. Its attempts start again at `0`.
 
-`retry` returns `false` when no dead job has that id. For example, the job is still waiting, or an
-earlier `retry` moved it. `retry` also returns `false` for an id that `push` never returned.
+`retry` returns `false` when no dead job has that id, for example because the job is still waiting.
 
-You need the `queue.purge` capability for the queue of the job. Without it, `retry` throws a
-`RuntimeError`.
+You need the capability `queue.purge` for the queue of the job. A capability is a permission in
+`nvs.toml`. Without it, `retry` throws a `RuntimeError`.
 
-**Good to know:** if the job was pushed with a `key`, it has that key again after `retry`. If
-another waiting job has the same key now, the retried job runs without a key.
+**Good to know:** the `key` option of `push` stops a second waiting job with the same key. If another
+waiting job has the key of the dead job now, the dead job runs again without a key.
 
-**The examples** run one dead job again and run every dead job of a queue again. The last one adds a
-"Try again" button for a failed export.
+**The examples** run one dead job again, run every dead job of a queue again, and add a "Try again"
+button.

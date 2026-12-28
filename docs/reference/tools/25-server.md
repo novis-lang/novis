@@ -617,12 +617,13 @@ The installer checks the command first. When a check fails, it prints an error a
 | The check | Error |
 |---|---|
 | The command is `serve` or `run`. No other command keeps running. | `E0630` |
-| `serve` with no file needs a configuration with a `[[server.mount]]` entry that is on disk. | `E0630` |
+| `serve` with no file needs a configuration with a `[[server.mount]]` block. At least one file that these blocks name must exist. | `E0630` |
 | Every path is a full path. This includes `--config`, `--data`, and `[log] target`, `[opcache] file_cache_dir` and `[io] temp_root` in the configuration. | `E0631` |
-| The installer can create and use the data folder, when the service reads the `nvs.toml` in it. | `E0653` |
+| The installer can create and use the data folder. This check is only for a service without `--config`, which reads the `nvs.toml` in that folder. | `E0653` |
+| No ordinary account except the service's own can change the configuration files. `status` makes this check too. | `E0607` |
 | On Linux, the account that `--account` names exists. | `E0654` |
 | The command line has no `--password`. Other users of the machine can read a command line. | `E0633` |
-| A bundled executable does not install itself. Install the `nvs` binary. | `E0634` |
+| The program is the `nvs` binary. A program that `nvs build --compile` made cannot install itself. | `E0634` |
 
 Without `--config`, the service reads the `nvs.toml` in its data folder. The data folder is
 `.nvsdata` next to the `nvs` program, or the folder that `--data` names after `--`. The installer
@@ -645,7 +646,7 @@ The options of the installer:
 
 | Option | What it sets |
 |---|---|
-| `--account <account>` | The account that the service runs as. The default is the local system account. |
+| `--account <account>` | The account that the service runs as. The default is `root` on Linux. On Windows it is `LocalSystem`, the local system account. |
 | `--start automatic`, `delayed` or `manual` | When the service starts after a boot. The default is `automatic`. |
 | `--restart on-failure` or `never` | What happens after a failure. The default is `on-failure`. |
 | `--depends-on <service>` | A service that must start first, such as a database. You can repeat it. |
@@ -660,8 +661,8 @@ On Linux, the installer sets owners and modes. The data folder belongs to `root`
 and its `nvs.toml` with mode `0640`. Both are in the group of the account, so the account can read
 them. Each folder that the service writes to belongs to the account, with mode `0700`. The
 installer creates such a folder when it does not exist. A `--config` file in another folder is not
-changed, and the installer prints a warning when the account cannot read it. `uninstall` gives
-every one of these paths back to `root`, readable only by `root`.
+changed, and the installer prints a warning when the account cannot read it. `uninstall` does not
+delete these files and folders. It makes `root` their owner again, and only `root` can read them.
 
 A service has no terminal. When the configuration does not set `[log] target`, a service writes its
 log to `logs/nvs.log` in the data folder. When that file reaches `[log] max_size`, Novis renames it
@@ -709,8 +710,9 @@ of these folders is in `/home`, `/root` or `/run/user`, the unit has `ProtectHom
 The unit sets no memory limit for the service. To set one, run `systemctl edit shop` and add
 `MemoryMax=` under `[Service]`. The server uses that limit after a restart.
 
-A port below 1024 is a privileged port. Only root may listen on one, and the service does not run as
-root. When `[server] listen` or the command has a privileged port, `install` also writes a socket
+A port below 1024 is a privileged port. A program needs a special right to listen on one. The unit
+gives the service no such right, also when it runs as `root`. When `[server] listen` or the command has
+a privileged port, `install` also writes a socket
 unit, `/etc/systemd/system/shop.socket`. systemd listens on every TCP address of the server, and
 passes those sockets to the server when it starts. The service then needs no extra permission. A
 connection that arrives while the server restarts waits for it. A Unix socket is still created by the
@@ -740,17 +742,19 @@ The socket unit lists the addresses that the server had when you installed it. I
 `[server] listen`, run `uninstall` and then `install` again. The server stops at start when systemd passes a socket for an
 address that `[server] listen` does not list.
 
-**`start`** and **`stop`** send the request to the service manager. After a stop the server drains
-(§ *Stopping and reloading: the drain*). **`status`** prints the state that the service manager
-reports:
+**`start`** and **`stop`** send the request to the service manager. After a stop, the server accepts no
+new connection. A request that is running may take up to `[server] drain_timeout` to finish.
+
+**`status`** prints the state that the service manager reports. On Linux it is a word such as `active`
+or `inactive`. On Windows it is a word such as `running` or `stopped`:
 
 ```text
 $ nvs service status shop
 active
 ```
 
-On Windows the state is a word such as `running` or `stopped`. While the service runs, `status`
-also lists each mount that did not compile when the server started:
+While the service runs, `status` also lists each `[[server.mount]]` file that did not compile when the
+server started. It does this on Linux and on Windows:
 
 ```text
 $ nvs service status shop
@@ -760,11 +764,15 @@ Mounts that did not compile at start:
 ```
 
 The list comes from the last lines that the server wrote to its log. A server that has written many
-lines since it started may list none. **`run`** runs the stored command in your
-terminal, so you can read what the server prints when it does not start as a service.
-**`uninstall`** removes the service and everything that `install` added.
+lines since it started may list none.
 
-The installation chapter has where the binary, the configuration and the logs go and which folder
-permissions are checked.
+**`run`** runs the stored command in your terminal, so you can read what the server prints when it
+does not start as a service.
+
+**`uninstall`** removes the service from the service manager. It also takes back the rights that
+`install` gave to the account.
+
+[Installing on a host](#tools-install) says where the binary, the configuration and the logs go, and
+which folder permissions Novis checks.
 
 <!-- src: `rule:packaging/a-service-is-one-stored-argv`, `rule:packaging/the-installer-is-a-sink` -->

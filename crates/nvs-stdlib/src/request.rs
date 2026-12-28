@@ -622,9 +622,10 @@ const SHAPE_NAME_OPTIONS: &[CoreOption] = &[CoreOption {
 /// `Core\Request::queryParametersAs`'s reference card — `rule:core-api/reference-card`.
 const QUERY_AS_DOC: MethodDoc = MethodDoc {
     short: "Reads the query string as the type `T` that you write at the call. Each parameter is \
-            text, and it is converted to the type of its field the same way `as` does. Without \
-            `name`, it reads all parameters. With `name`, it reads only the parameters that have \
-            this name before the brackets.",
+            text. A field of another type, such as `uint`, converts it like the cast \
+            `$text as uint`. Write each string field of `T` as `tainted string`, because the text \
+            comes from outside your program. Without `name`, it reads all parameters. With \
+            `name`, it reads only the parameters that have this name before the brackets.",
     params: &[ParamDoc {
         name: "name",
         desc: "The name before the brackets. For `price[min]=10`, the name is `price`, and the \
@@ -632,20 +633,26 @@ const QUERY_AS_DOC: MethodDoc = MethodDoc {
         shape: &[],
     }],
     ret: "A new value of the type `T`. If `T` is an array type, such as `array<Filter>`, the \
-          result has one `Filter` for each entry. Every call reads the query string again and \
+          result has one `Filter` for each key in the first pair of brackets. For example, \
+          `filter[0][min]=10&filter[1][min]=20` with the `name` `filter` gives two. Every call \
           returns a new value.",
     errors: &[
         ErrorDoc {
             error: "LogicError",
-            desc: "This program is not handling a request. Or the query string has percent \
-                   escapes that decode to bytes that are not UTF-8. Or `T` is a class without \
+            desc: "This program is not handling a request. Or `T` is a class without \
                    `#[Core\\Json\\Derive]`.",
         },
         ErrorDoc {
+            error: "RuntimeError",
+            desc: "The query string has a percent escape that decodes to bytes that are not \
+                   UTF-8.",
+        },
+        ErrorDoc {
             error: "ParseError",
-            desc: "A field that `T` needs is missing, or `as` cannot convert its value to the \
-                   declared type. It is also thrown when the value under `name` is not a set of \
-                   fields. It is also thrown when the query string has no parameter with that \
+            desc: "A field that `T` needs is missing, or its value does not convert to the \
+                   declared type. It is also thrown when `name` is given and that parameter has \
+                   no brackets, as in `price=10`. It is also thrown when the query string has no \
+                   parameter with that \
                    `name`, even when every field of `T` is optional. The error has one issue for \
                    each wrong field, so a form can show the whole list. The `path` of an issue \
                    is the place of the field in `T`, such as `min` or `price.min`. Its `message` \
@@ -784,9 +791,9 @@ const JSON_DOC: MethodDoc = MethodDoc {
     short: "Reads the request body as one JSON document and returns the decoded value.",
     params: &[ParamDoc {
         name: "maximumDepth",
-        desc: "How deep the document may nest. Each array or object adds one level, so `5` has \
-               depth 1 and `[5]` has depth 2. The default is 512, and the value must be from 1 \
-               to 1024.",
+        desc: "How deep the document may nest. A single value such as `5` has depth 1. Each array \
+               or object around it adds one level, so `[5]` has depth 2. The default is 512, and \
+               the value must be from 1 to 1024.",
         shape: &[],
     }],
     ret: "The decoded value, the same as `Core\\Json::decode` returns for the body. A JSON object \
@@ -821,24 +828,27 @@ const JSON_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Request::jsonAs`'s reference card — `rule:core-api/reference-card`.
 const JSON_AS_DOC: MethodDoc = MethodDoc {
-    short: "Reads the request body as one JSON object and returns a new instance of the class \
-            `T`. The class needs `#[Core\\Json\\Derive]`. Write `array<T>` to read a JSON array \
-            with one object for each element.",
+    short: "Reads the request body as JSON and returns it as the type that you write at the call. \
+            For one JSON object, write a class, such as `jsonAs<Order>()`. For a JSON array of \
+            objects, write `jsonAs<array<Order>>()`. The class needs `#[Core\\Json\\Derive]`. \
+            Write each string property as `tainted string`, because the text comes from outside \
+            your program.",
     params: &[ParamDoc {
         name: "maximumDepth",
-        desc: "How deep the document may nest. Each array or object adds one level, so `5` has \
-               depth 1 and `[5]` has depth 2. The default is 512, and the value must be from 1 \
-               to 1024.",
+        desc: "How deep the document may nest. A single value such as `5` has depth 1. Each array \
+               or object around it adds one level, so `[5]` has depth 2. The default is 512, and \
+               the value must be from 1 to 1024.",
         shape: &[],
     }],
-    ret: "A new `T` with its properties read from the body, or one `T` for each element for an \
-          `array<T>`. Each call creates new objects. So a change to an object from one call does \
+    ret: "A new object with its properties read from the body. For an array type, the result is \
+          an array with one object for each element. Each call creates new objects. So a change \
+          to an object from one call does \
           not change the result of another call. `json` is different: it returns the same \
           saved value on every call.",
     errors: &[
         ErrorDoc {
             error: "LogicError",
-            desc: "The program is not handling a request, or `T` has no \
+            desc: "The program is not handling a request, or the class has no \
                    `#[Core\\Json\\Derive]` attribute. It is also thrown when `maximumDepth` is \
                    not from 1 to 1024. It is also thrown when `bodyStream` or `files` read the \
                    body before this call. Those two methods do not keep the body after they \
@@ -846,7 +856,8 @@ const JSON_AS_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "ParseError",
-            desc: "The body is not one whole JSON object, or it nests deeper than `maximumDepth`. An \
+            desc: "The body is not one whole JSON object, or for an array type, one whole JSON \
+                   array. Or it nests deeper than `maximumDepth`. An \
                    empty body throws this error too. It is also thrown when a field is missing \
                    or has the wrong type. The error's `issues` property is a list with one entry \
                    for each wrong field. Each entry has the `path` of the field and a `message`, \
@@ -1007,9 +1018,10 @@ const POST_ARRAY_DOC: MethodDoc = MethodDoc {
 /// `Core\Request::formFieldsAs`'s reference card — `rule:core-api/reference-card`.
 const POST_AS_DOC: MethodDoc = MethodDoc {
     short: "Reads the submitted form as the type `T` that you write at the call. Each form field \
-            is text, and it is converted to the type of its field in `T` the same way `as` does. \
-            Without `name`, it reads the whole form. With `name`, it reads only the form fields \
-            that have this name before the brackets.",
+            is text. A field of `T` with another type, such as `uint`, converts it like the cast \
+            `$text as uint`. Write each string field of `T` as `tainted string`, because the text \
+            comes from outside your program. Without `name`, it reads the whole form. With \
+            `name`, it reads only the form fields that have this name before the brackets.",
     params: &[ParamDoc {
         name: "name",
         desc: "The name before the brackets. For `address[city]=Paris`, the name is `address`, \
@@ -1018,9 +1030,12 @@ const POST_AS_DOC: MethodDoc = MethodDoc {
         shape: &[],
     }],
     ret: "A new value of the type `T`. If `T` is an array type, such as `array<Line>`, the result \
-          has one `Line` for each entry. Every call reads the form again and returns a new value. \
-          Like `formField`, this method reads the body to its end. On a `multipart/form-data` \
-          request, call it **after** the `files()` loop.",
+          has one `Line` for each key in the first pair of brackets. For example, \
+          `line[0][product]=pen&line[1][product]=cup` with the `name` `line` gives two. The \
+          first call reads the body to its end and keeps the form fields. So you can call this \
+          method again, and every call returns a new value. The first call also skips the \
+          uploaded files. If your program needs the files, read them with a `foreach` loop over \
+          `files()` **before** this call.",
     errors: &[
         ErrorDoc {
             error: "LogicError",
@@ -1030,13 +1045,22 @@ const POST_AS_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "ParseError",
-            desc: "The body is not a valid form, for the same reasons as in `formField`. Or a \
-                   field that `T` needs is missing, or `as` cannot convert its value to the \
-                   declared type. Or the value under `name` is not a set of fields. Or the form \
+            desc: "The body is not valid for the form type in its `Content-Type` header, or a \
+                   `multipart/form-data` header has no `boundary`, the text that separates the \
+                   parts. Or a field that `T` needs is missing, or its value does not convert to \
+                   the declared type. Or `name` is given and that form field has no brackets, as \
+                   in `address=Paris`. Or the form \
                    has no field with that `name`, even when every field of `T` is optional. The \
                    error has one issue for each wrong field. The `path` of an issue is the \
                    place of the field in `T`, such as `city` or `address.city`. Its `message` is \
                    a `tainted string`.",
+        },
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "The name or value of a field is not valid UTF-8. In an urlencoded form, this \
+                   includes a percent escape that decodes to bytes that are not UTF-8. It is \
+                   also thrown when the body of an urlencoded form is larger than \
+                   `[limits] request_body`.",
         },
         ErrorDoc {
             error: "IOError",

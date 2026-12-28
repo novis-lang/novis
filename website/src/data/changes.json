@@ -54,7 +54,7 @@
         "Core\\Jwe::encrypt",
         "Core\\Jwe\\Key::password"
       ],
-      "text": "`Core\\Jwe::encrypt` now computes 600,000 rounds of PBKDF2 for a key from `Core\\Jwe\\Key::password`, and one call takes about 40 milliseconds. Before, it computed 100,000 rounds. Tokens made before still open."
+      "text": "`Core\\Jwe::encrypt` now computes 600,000 rounds of PBKDF2 for a key from `Core\\Jwe\\Key::password`. PBKDF2 makes a key from a password, and more rounds make it slower to guess the password. One call takes about 40 milliseconds, and tokens from before, with 100,000 rounds, still open."
     },
     {
       "kind": "fixed",
@@ -133,7 +133,7 @@
       "features": [
         "Core\\Config::set"
       ],
-      "text": "`http.cors.origins` can no longer contain `null` while `http.cors.credentials` is `true`. Any website can send the origin `null`, so each one could read the data of your signed-in visitors. `Core\\Config::set` returns `false`, and a server with both settings in `nvs.toml` does not start."
+      "text": "`http.cors.origins` can no longer contain `null` while `http.cors.credentials` is `true`. Any website can send the origin `null`, so each one could read the data of your signed-in visitors. `Core\\Config::set` returns `false` for a change that gives both, and a server with both in `nvs.toml` does not start."
     },
     {
       "kind": "fixed",
@@ -195,7 +195,7 @@
       "features": [
         "directive:cache.shared"
       ],
-      "text": "The server now prints the warning `W1041` at each start if the shared store is on another machine and has no TLS or no password. The server trusts the values in that store. Use a `rediss://` address, and set `password` or `password_file`."
+      "text": "The server now prints the warning `W1041` if the store in `[cache.shared] url` is on another machine and has no TLS or no password. The server trusts the values in that store. Use a `rediss://` address, and set `password` or `password_file`."
     },
     {
       "kind": "fixed",
@@ -238,7 +238,7 @@
       "features": [
         "lang:types/callable-classes-object-shapes"
       ],
-      "text": "The compiler now reports the error `E1037` for a value whose type has more than 10,000 parts or 128 levels. Before, a short program could keep the compiler busy without end, with nested anonymous objects that each contain the next one two times. Comparing two deeply nested object types is also fast now."
+      "text": "The compiler now reports `E1037` for a value whose type has more than 10,000 parts or 128 levels, such as deeply nested anonymous objects. Before, a few lines that each used the object of the line before twice could keep the compiler busy without end. Comparing two deeply nested object types is also fast now."
     },
     {
       "kind": "fixed",
@@ -261,7 +261,7 @@
       "features": [
         "Core\\Str::format"
       ],
-      "text": "A precision above 65,535, such as `%.70000f`, now writes that many digits. Before, it ended the request with a `FATAL`."
+      "text": "A precision above 65,535 in `Core\\Str::format`, such as `%.70000f`, now writes that many digits. Before, it ended the request with an error that no `catch` can handle."
     },
     {
       "kind": "fixed",
@@ -282,7 +282,7 @@
       "features": [
         "lang:expressions/arrays-in-expressions"
       ],
-      "text": "A statement that starts with `[` now compiles faster when it contains many nested functions with statements of the same kind. When an array is nested too deeply, the error message now says that."
+      "text": "A statement that starts with `[` now compiles faster when it contains functions that have such statements inside them, many levels deep. An array that is nested too deeply now gets an error message that names this problem."
     },
     {
       "kind": "fixed",
@@ -400,7 +400,7 @@
       "features": [
         "Core\\Json::encode"
       ],
-      "text": "`Core\\Json::encode` now fully counts its list of the finished parts of a document against the `memory` limit. Before, a document of 4 MB could use about 1.5 KB more than the limit."
+      "text": "`Core\\Json::encode` now counts all the memory that it uses for a large document against the `memory` limit. Before, a document of 4 MB could use about 1.5 KB more than the limit."
     },
     {
       "kind": "fixed",
@@ -603,7 +603,7 @@
       "features": [
         "directive:debug.store"
       ],
-      "text": "With `[debug] store = true`, the record of a request now replaces at most 4,096 `secret` values in a body or a query string. With more of them, the record does not contain that body or query string. Before, the record of a form with many `secret` values could use several times the size of the form, and no `memory` limit stopped it."
+      "text": "With `[debug] store = true`, the record of a request now replaces at most 4,096 `secret` values in a body or a query string with `[redacted]`. With more of them, the record does not contain that body or query string. Before, the record of a form with many `secret` values could use several times the size of the form, and no `memory` limit stopped it."
     },
     {
       "kind": "fixed",
@@ -639,7 +639,7 @@
       "features": [
         "Core\\Script::onExit"
       ],
-      "text": "A request now ends with an error when its last `echo` does not fit in the `memory` limit. The same is true when a `Core\\Script::onExit` function passes a limit. Before, the visitor could get a page with missing text and no error was reported."
+      "text": "A request now ends with an error when its last `echo` does not fit in the `memory` limit. The same is true when a `Core\\Script::onExit` function uses more than a limit allows. Before, the visitor could get a page with missing text and no error was reported."
     },
     {
       "kind": "fixed",
@@ -684,7 +684,7 @@
       "features": [
         "directive:debug.store"
       ],
-      "text": "With `[debug] store = true`, the record of a request now has only the start of a very long error message. It has at most 512 KiB of response headers. Before, the server copied the whole message and all headers after the request had ended, and no `memory` limit applies then."
+      "text": "With `[debug] store = true`, the record of a request now has only the start of a very long error message. The record also has at most 512 KiB of response headers. Before, the server copied the whole message and all headers after the request had ended, when no `memory` limit applied."
     },
     {
       "kind": "fixed",
@@ -767,7 +767,7 @@
         "Core\\Db\\Connection::query",
         "Core\\Db\\Transaction::query"
       ],
-      "text": "The `memory` limit now counts one more copy when a program reads a date or time column of SQLite. The copy is made when text follows a valid date. Before, a very long text could use more memory than the limit allows."
+      "text": "Reading a date or time column of SQLite now stops at the `memory` limit when a long text follows the date in the value. Before, a very long text could use more memory than the limit allows."
     },
     {
       "kind": "fixed",
@@ -897,7 +897,7 @@
         "Core\\ObjectMap::set",
         "lang:classes/revocable-objects"
       ],
-      "text": "`revoke()` is now safe for an object that `set` replaced in a `Core\\ObjectMap` when the request reached its memory limit. Before, `revoke()` could read memory that was already free, and the server could stop."
+      "text": "`Core\\ObjectMap::set` can reach the memory limit while it replaces an object. A later `revoke()` of the replaced object is now safe. Before, `revoke()` could read memory that was already free, and the server could stop."
     },
     {
       "kind": "fixed",
@@ -907,7 +907,7 @@
         "Core\\ObjectMap::set",
         "lang:classes/revocable-objects"
       ],
-      "text": "You can now revoke an object after a cloned `Core\\ObjectMap` that had it under the key `NaN` is freed. Before, `revoke()` read memory that was already free, and the server could stop."
+      "text": "A cloned `Core\\ObjectMap` can have an object under the key `NaN`. You can now call `revoke()` on that object after the map is freed. Before, `revoke()` read memory that was already free, and the server could stop."
     },
     {
       "kind": "fixed",
@@ -982,7 +982,7 @@
         "Core\\Xml\\Reader::read",
         "Core\\Zip::stream"
       ],
-      "text": "On a server, each loop that reads an open file, such as `Core\\Csv::rows($file)`, now counts as one open file of the request. A request can have 4,096 files open, and opening one more throws an `IOError`. Before, a request that started many such loops and did not finish them could stop the server from accepting connections."
+      "text": "On a server, each loop over an open file, such as `Core\\Csv::rows($file)`, now counts toward the 4,096 files, connections and pipes of one request. Opening one more throws an `IOError`. Before, a request that started many such loops and did not finish them could stop the server from accepting connections."
     },
     {
       "kind": "fixed",
@@ -1048,7 +1048,7 @@
       "features": [
         "tools:config/extension-grants-what-a-component-may-reach"
       ],
-      "text": "A resource that an extension returns now checks the `memory` limit before the request keeps it. A list with many resources is also passed to an extension faster. Before, a very long list of resources could use more memory and time than the limits allow."
+      "text": "An extension can return a resource, which is a value that stays in the extension and that your program can pass back. The `memory` limit now counts each one, and a list with many of them is passed to an extension faster. Before, a very long list of resources could use more memory and time than the limits allow."
     },
     {
       "kind": "fixed",
@@ -1179,7 +1179,7 @@
         "Core\\Ldap\\Dn::isWithin",
         "Core\\Ldap\\Dn::parent"
       ],
-      "text": "A long value in a DN (the name of an entry in a directory) is now counted against the `memory` limit before it is copied. Before, a value of 3 MB could use up to 3 MB more than the limit. `isWithin` now also treats `σ` and `ς`, the two lowercase forms of the Greek letter sigma, as the same letter."
+      "text": "`Core\\Ldap\\Dn::of` and `Core\\Ldap\\Dn::child` now check the `memory` limit before they copy a long value. Before, a value of 3 MB could use up to 3 MB more than the limit. `Core\\Ldap\\Dn::isWithin` now also treats `σ` and `ς`, the two lowercase forms of the Greek letter sigma, as the same letter."
     },
     {
       "kind": "fixed",
@@ -1198,7 +1198,7 @@
       "features": [
         "Core\\Db\\Connection::query"
       ],
-      "text": "The answer of a database is now counted against the `memory` limit each time it is copied. Before, a `bytea` or an array from PostgreSQL could use up to about twice its size more than the limit. A result with very many columns could do the same."
+      "text": "The answer of a database is now counted against the `memory` limit each time it is copied. Before, a request could go over the limit by up to about twice the size of a `bytea` or an array from PostgreSQL. A result with very many columns could do the same."
     },
     {
       "kind": "fixed",
@@ -1215,7 +1215,7 @@
       "features": [
         "Core\\Db\\Connection::query"
       ],
-      "text": "A syntax error from SQLite now has the kind `Syntax` and its `driverCode`. Its message no longer contains the whole statement."
+      "text": "When SQLite finds a syntax error in a statement, the `Core\\Db\\DbError` now has the `kind` `Syntax` and a `driverCode`. Its message no longer contains the whole statement."
     },
     {
       "kind": "fixed",
@@ -1291,7 +1291,7 @@
       "features": [
         "tools:server/nvs-serve"
       ],
-      "text": "Many open WebSockets or event streams no longer end `nvs serve` in a small container, because the server now keeps memory free for requests. When too little is left, it closes a new WebSocket with the code `1013`. A new event stream then gets the status `503`."
+      "text": "Many open WebSockets or event streams no longer use up the memory of a small container, which stopped `nvs serve`. The server now keeps memory free for requests. When too little is left, it closes a new WebSocket with the code `1013`, and a new event stream gets the status `503`."
     },
     {
       "kind": "changed",
@@ -1413,7 +1413,7 @@
         "Core\\Db::connect",
         "Core\\FileTransfer::open"
       ],
-      "text": "On a server, one request can now have at most 4,096 connections open, and one more throws an `IOError`. This also applies to a `[db.<name>]` or `[file_transfer.<name>]` block with `pool = false`. Before, a request that opened many connections and closed none could stop the server from accepting connections."
+      "text": "On a server, each connection from `Core\\Db::connect` or `Core\\FileTransfer::open` now counts toward the 4,096 files, connections and pipes of one request. This also applies to a `[db.<name>]` or `[file_transfer.<name>]` block with `pool = false`, and one more throws an `IOError`. Before, a request that opened many connections and closed none could stop the server from accepting connections."
     },
     {
       "kind": "changed",
@@ -1468,7 +1468,7 @@
         "Core\\Time\\Duration::parse",
         "Core\\Xml\\Node::source"
       ],
-      "text": "The error messages of `Core\\Time\\Duration::parse` and `Core\\Xml\\Node::source` now show at most 64 bytes of a wrong unit or name. Before, a message had the whole text, and a request could use more memory than its limit. A text of 8 MB in `Core\\Time\\Duration::parse` used 32 MB more."
+      "text": "The error messages of `Core\\Time\\Duration::parse` and `Core\\Xml\\Node::source` now show at most 64 bytes of a wrong unit or name. Before, a message had the whole text. A text of 8 MB in `Core\\Time\\Duration::parse` used 32 MB more than the `memory` limit."
     },
     {
       "kind": "fixed",
@@ -1480,7 +1480,7 @@
         "Core\\Ldap\\Connection::changePassword",
         "Core\\Ldap\\Connection::add"
       ],
-      "text": "The methods of `Core\\Ldap\\Connection` no longer copy a long login, password or attribute name before the `memory` limit is checked. Before, a request could use more memory than its limit. A login and a password of 8 MB each used 16 MB more."
+      "text": "The methods of `Core\\Ldap\\Connection` now check the `memory` limit before they copy a long login, password or attribute name. Before, a login and a password of 8 MB each used about 15 MB more than the limit."
     },
     {
       "kind": "fixed",
@@ -1580,7 +1580,7 @@
         "Core\\Router::match",
         "Core\\Router::methodsFor"
       ],
-      "text": "`Core\\Router::match` and `Core\\Router::methodsFor` now check the `memory` limit before they copy a part of the path. Before, a request could use more memory than its limit. A path of 4 MB with only `/` characters used about 200 MB more."
+      "text": "`Core\\Router::match` and `Core\\Router::methodsFor` now check the `memory` limit before they copy a part of the path. Before, a request could go over the limit. A path of 4 MB with only `/` characters used about 200 MB."
     },
     {
       "kind": "fixed",
@@ -1601,7 +1601,7 @@
         "Core\\Passkey::verifySignIn",
         "Core\\Passkey\\Credential::of"
       ],
-      "text": "Reading a public key or a passkey now checks the `memory` limit before the data is parsed. Before, a request could use more memory than its limit. A public key of 2 MB in the JWK format used about 100 MB more."
+      "text": "Methods that read a public key or a passkey, such as `Core\\Crypto\\PublicKey::read`, now check the `memory` limit before they parse the data. Before, a public key of 2 MB in the JWK format used about 100 MB more than the limit."
     },
     {
       "kind": "fixed",
@@ -1612,7 +1612,7 @@
         "Core\\Imap\\Folder::fetch",
         "Core\\Imap\\Folder::search"
       ],
-      "text": "Reading an Outlook file now checks the `memory` limit before it reads the list of the parts in the file. Before, a request could use more memory than its limit. A file of 4 MB used about 9.7 MB more."
+      "text": "`Core\\Mail\\Message::parse` and `Core\\Imap\\Folder::fetch` now check the `memory` limit before they read the list of the parts in an Outlook file. Before, a file of 4 MB used about 9.7 MB more than the limit."
     },
     {
       "kind": "fixed",
@@ -1629,7 +1629,7 @@
       "features": [
         "Core\\Task::map"
       ],
-      "text": "`Core\\Task::map` now checks the `memory` limit before it starts the first task. Before, a request could use more memory than its limit. An array with 262,144 elements used about 38 MB more."
+      "text": "`Core\\Task::map` now checks the `memory` limit before it starts the first task. Before, an array with 262,144 elements used about 38 MB more than the limit."
     },
     {
       "kind": "fixed",
@@ -1650,7 +1650,7 @@
         "Core\\Task::all",
         "Core\\Cache\\Store::put"
       ],
-      "text": "`Core\\Serialize::encode`, `Core\\Task::all` and `Core\\Cache\\Store::put` now check the `memory` limit before they read the entries of an array or an object. Before, a request could use more memory than its limit. A list of 1,000,000 numbers used 32 MB more."
+      "text": "`Core\\Serialize::encode`, `Core\\Task::all` and `Core\\Cache\\Store::put` now check the `memory` limit before they read the entries of an array or an object. Before, a list of 1,000,000 numbers used 32 MB more than the limit."
     },
     {
       "kind": "fixed",
@@ -1670,7 +1670,7 @@
         "Core\\Markdown::toHtmlEach",
         "Core\\Markdown::live"
       ],
-      "text": "The methods of `Core\\Markdown` that make HTML now check the `memory` limit before they copy a long title, URL, label, code span or HTML tag. Before, a request could use more memory than its limit. A link of 4 MB used up to 16 MB more."
+      "text": "The methods of `Core\\Markdown` that make HTML now check the `memory` limit before they copy a long title, URL, label, code span or HTML tag. Before, a link of 4 MB used up to 16 MB more than the limit."
     },
     {
       "kind": "fixed",
@@ -1686,7 +1686,7 @@
         "Core\\FileTransfer\\Connection::readBytes",
         "Core\\Db\\Transaction::rollBack"
       ],
-      "text": "Several methods for Markdown, XML, file transfers and databases now check the `memory` limit before they copy a long text. Before, an XML text of 2 MB used up to 24 MB more than the limit. The URL of an image of 4 MB in a Markdown document used up to 16 MB more."
+      "text": "Several methods of `Core\\Markdown`, `Core\\Xml\\Writer`, `Core\\FileTransfer\\Connection` and `Core\\Db\\Transaction` now check the `memory` limit before they copy a long text. Before, an XML text of 2 MB used up to 24 MB more than the limit. The URL of an image of 4 MB in a Markdown document used up to 16 MB more than the limit."
     },
     {
       "kind": "fixed",
@@ -1724,7 +1724,7 @@
         "Core\\FileTransfer\\Connection::list",
         "Core\\FileTransfer\\Connection::walk"
       ],
-      "text": "A listing from an SFTP server or of a `directory` block now checks the `memory` limit for each name. Before, an SFTP reply with many short names could use about 7 MB more than the limit."
+      "text": "`Core\\FileTransfer\\Connection::list` and `walk` now check the `memory` limit for each name. This applies to an SFTP server and to a `[file_transfer.<name>]` block with `directory`, which reads a local folder. Before, an SFTP reply with many short names could use about 7 MB more than the limit."
     },
     {
       "kind": "fixed",
@@ -1755,7 +1755,7 @@
         "Core\\FileTransfer::open",
         "Core\\Http\\Client::get"
       ],
-      "text": "`Core\\Sse::send`, `Core\\Reflect::steps` and `Core\\Queue::push` now check the `memory` limit before they copy a text. Before, a text of 1 MiB with only line breaks could make `send` use about 11 MB more than the limit. An error now shows at most 1,024 bytes of a text from a server."
+      "text": "`Core\\Sse::send`, `Core\\Reflect::steps` and `Core\\Queue::push` now check the `memory` limit before they copy a text. Before, a text of 1 MiB with only line breaks could make `send` use about 11 MB more than the limit. An error of `Core\\FileTransfer` or `Core\\Http\\Client` now shows at most 1,024 bytes of a text from the other server."
     },
     {
       "kind": "fixed",
@@ -1771,7 +1771,7 @@
         "Core\\Cache\\Store::get",
         "Core\\Mail::send"
       ],
-      "text": "A long error text from a PostgreSQL, MySQL, MariaDB or LDAP server now stops at the `memory` limit before it is copied. Before, a hostile server could make a request use about twice its limit. The error of `Core\\Mail::send` now shows the first 20 refused recipients, and its `rejected` property has all of them."
+      "text": "`Core\\Db` and `Core\\Ldap` now check the `memory` limit before they copy a long error text from a PostgreSQL, MySQL, MariaDB or LDAP server. Before, a hostile server could make a request use about twice its limit. The error of `Core\\Mail::send` now shows the first 20 refused recipients, and its `rejected` property has all of them."
     },
     {
       "kind": "fixed",
@@ -1818,7 +1818,7 @@
         "Core\\Cap::has",
         "lang:types/array-t"
       ],
-      "text": "Every `Core` method that takes the path of a file now throws an error for a path with more than 98,301 bytes. The error for an array key that does not exist now shows at most 64 bytes of the key. Before, a long path or key from a visitor could make a request use several times its size in memory, past the `memory` limit."
+      "text": "Every `Core` method that opens or checks a local file now throws an error for a path with more than 98,301 bytes. The error for an array key that does not exist now shows at most 64 bytes of the key. Before, a long path or key from a visitor could make a request use several times its size in memory, past the `memory` limit."
     },
     {
       "kind": "fixed",
@@ -1826,7 +1826,7 @@
         "Core\\Http\\Client::openSocket",
         "Core\\FileTransfer\\Connection::write"
       ],
-      "text": "`Core\\Socket::receive` now checks the `memory` limit before it copies a message. An error of `Core\\Http\\Client::openSocket` shows at most 64 bytes of a wrong subprotocol name. The methods of `Core\\FileTransfer\\Connection` throw an error for a path with more than 4096 bytes."
+      "text": "`Core\\Socket::receive` now checks the `memory` limit before it copies a message. An error of `Core\\Http\\Client::openSocket` shows at most 64 bytes of a wrong subprotocol name. The methods of `Core\\FileTransfer\\Connection` throw an error for a path on the file server with more than 4,096 bytes."
     },
     {
       "kind": "fixed",
@@ -1841,7 +1841,7 @@
         "Core\\Http\\Socket::close",
         "Core\\Process\\Handle::writeStdin"
       ],
-      "text": "`Core\\Socket::send`, `sendBytes`, `Core\\Process\\Handle::writeStdin` and `Core\\Http\\Client` now check the `memory` limit before they copy data. Before, a long text from a visitor could make a request use several times its size in memory. A URL whose host has more than 254 bytes now throws an error."
+      "text": "`Core\\Socket::send`, `sendBytes`, `Core\\Process\\Handle::writeStdin` and `Core\\Http\\Client` now check the `memory` limit before they copy data. Before, a long text from a visitor could make a request use several times its size in memory. `Core\\Http\\Client` now throws an error for a URL whose host has more than 254 bytes."
     },
     {
       "kind": "fixed",
@@ -1940,7 +1940,7 @@
         "Core\\Str::upper",
         "Core\\Str::wrap"
       ],
-      "text": "`Core\\Bytes::pack` and the methods of `Core\\Str` that make a longer text now check the `memory` limit for the whole memory that a long result needs. Before, a long result could use more than the limit for a moment."
+      "text": "`Core\\Bytes::pack` and the methods of `Core\\Str` that make a longer text now count all the memory for a long result against the `memory` limit. Before, a long result could use more than the limit for a moment."
     },
     {
       "kind": "fixed",
@@ -1969,14 +1969,14 @@
         "Core\\Xml::reader",
         "Core\\Markdown::toHtmlEach"
       ],
-      "text": "`Core\\Xml::reader` and `Core\\Markdown::toHtmlEach` now check the `memory` limit for the whole memory that a long text needs. Before, a long document from a visitor could make a request use more than its limit."
+      "text": "`Core\\Xml::reader` and `Core\\Markdown::toHtmlEach` now count all the memory for a long text against the `memory` limit. Before, a long document from a visitor could make a request use more than its limit."
     },
     {
       "kind": "fixed",
       "features": [
         "Core\\Json::decodeEach"
       ],
-      "text": "`Core\\Json::decodeEach` now checks the `memory` limit for the whole memory that a long string needs. Before, a long string could use more than the limit for a moment."
+      "text": "`Core\\Json::decodeEach` now counts all the memory for a long string against the `memory` limit. Before, a long string could use more than the limit for a moment."
     },
     {
       "kind": "fixed",
@@ -1992,7 +1992,7 @@
       "features": [
         "Core\\IO::lines"
       ],
-      "text": "`Core\\IO::lines` now checks the `memory` limit for the whole memory that a long line needs. Before, a file from a visitor with one very long line could make a request use about twice its limit."
+      "text": "`Core\\IO::lines` now counts all the memory for a long line against the `memory` limit. Before, a file from a visitor with one very long line could make a request use about twice its limit."
     },
     {
       "kind": "fixed",
@@ -2077,7 +2077,7 @@
       "features": [
         "lang:errors/an-uncaught-throw"
       ],
-      "text": "The report of an uncaught error can now have only the 64 innermost calls of the backtrace. This happens when the `memory` limit has no room for all of them. Before, an error in a deep recursion could use more memory than the limit."
+      "text": "The report of an uncaught error now has only the 64 innermost calls when the `memory` limit has no room for the whole backtrace. Before, an error in a deep recursion could use more memory than the limit."
     },
     {
       "kind": "fixed",
@@ -2163,7 +2163,7 @@
         "Core\\Html::sanitize",
         "Core\\Markdown::fromHtml"
       ],
-      "text": "Methods that read HTML, such as `Core\\Html::parse`, now check the `memory` limit for table text and for each copy of an element with many attributes. Before, such HTML could use more memory than the limit."
+      "text": "Methods that read HTML, such as `Core\\Html::parse`, now check the `memory` limit for text directly inside a `<table>`. They also check it each time they copy an element with many attributes. Before, such HTML could use more memory than the limit."
     },
     {
       "kind": "fixed",
@@ -2253,7 +2253,7 @@
       "features": [
         "lang:types/array-t"
       ],
-      "text": "A request that ends at the `memory` limit while a list gets its first text key now frees every value of the list. Before, the server kept that memory after the request, so many such requests could use all memory of the server."
+      "text": "A request can reach the `memory` limit when a list gets its first text key, as in `$list[\"name\"] = 1`. The server now frees every value of that list. Before, it kept the memory after the request, so many such requests could use all memory of the server."
     },
     {
       "kind": "fixed",
@@ -2296,7 +2296,7 @@
       "features": [
         "Core\\Json::decodeEach"
       ],
-      "text": "A long path in the second argument of `Core\\Json::decodeEach` now uses only as much memory as its text needs. The call also stops at the `memory` limit. Before, a path from a visitor could make a request use many times its limit."
+      "text": "The second argument of `Core\\Json::decodeEach` is the path to an array inside the document, such as `/orders`. A long path now uses only as much memory as its text needs, and the call stops at the `memory` limit. Before, a path from a visitor could make a request use many times its limit."
     },
     {
       "kind": "fixed",
@@ -2338,7 +2338,7 @@
       "features": [
         "lang:concurrency/isolates-spawn-script-and-await"
       ],
-      "text": "A large result of `spawn script` now stops at the `memory` limit when the file ran on another core. Before, a result with one long key in many rows could use many times the limit."
+      "text": "A `spawn script` that runs on another CPU core now stops at the `memory` limit when its result is too large. Before, a result with one long key in many rows could use many times the limit."
     },
     {
       "kind": "fixed",
@@ -2378,7 +2378,7 @@
         "Core\\Encoding::fromHex",
         "Core\\IO::readText"
       ],
-      "text": "Encoding and decoding a long text now stops at the `memory` limit before the result is built. Before, one call could use more memory than the limit, by a few times the length of its input."
+      "text": "The methods of `Core\\Encoding`, such as `toBase64` and `decodeText`, now stop at the `memory` limit before they build the result. Before, one call could use more memory than the limit, by a few times the length of its input."
     },
     {
       "kind": "fixed",
@@ -2390,7 +2390,7 @@
         "Core\\Jwt::verify",
         "Core\\Jwt\\KeySet::read"
       ],
-      "text": "Signing and checking a JWT and reading a key set now stop at the `memory` limit. Before, a claim with a long text from a visitor could make a request use many times its limit."
+      "text": "`Core\\Jwt::sign`, `Core\\Jwt::verify` and `Core\\Jwt\\KeySet::read` now stop at the `memory` limit. Before, a claim with a long text from a visitor could make a request use many times its limit."
     },
     {
       "kind": "fixed",
@@ -2405,7 +2405,7 @@
         "Core\\Ldap\\Connection::search",
         "Core\\Ldap\\Connection::modify"
       ],
-      "text": "Building or reading an LDAP filter or name, and changing an LDAP entry, now stop at the `memory` limit. Before, a filter with a long value from a visitor could make a request use many times its limit."
+      "text": "The methods of `Core\\Ldap\\Filter`, `Core\\Ldap\\Dn::parse` and `Core\\Ldap\\Connection::modify` now stop at the `memory` limit. Before, a filter with a long value from a visitor could make a request use many times its limit."
     },
     {
       "kind": "fixed",
@@ -2416,7 +2416,7 @@
         "Core\\Router::urlAbsolute",
         "Core\\Router::urlSigned"
       ],
-      "text": "Building a link to a route now stops at the `memory` limit. Before, a link with a long value from a visitor could make a request use many times its limit."
+      "text": "`Core\\Router::url`, `urlAbsolute` and `urlSigned` now stop at the `memory` limit. Before, a link with a long value from a visitor could make a request use many times its limit."
     },
     {
       "kind": "fixed",
@@ -2431,7 +2431,7 @@
         "Core\\Http\\Client::delete",
         "Core\\Http\\Client::request"
       ],
-      "text": "Building a query and the body of an HTTP request now stops at the `memory` limit. Before, a form with one long text in many fields could make a request use many times its limit."
+      "text": "`Core\\Uri::buildQuery`, `Core\\Uri::withQueryParameter` and `Core\\Http\\Client` now stop at the `memory` limit when they build a query or a request body. Before, a form with one long text in many fields could make a request use many times its limit."
     },
     {
       "kind": "fixed",
@@ -2441,7 +2441,7 @@
         "Core\\Signature::sign",
         "Core\\Signature::verify"
       ],
-      "text": "Signing a payload and checking a token now stop at the `memory` limit. Before, a payload with one long text in many entries could make a request use many times its limit."
+      "text": "`Core\\Signature::sign` and `Core\\Signature::verify` now stop at the `memory` limit. Before, a payload with one long text in many entries could make a request use many times its limit."
     },
     {
       "kind": "fixed",
@@ -2463,7 +2463,7 @@
         "Core\\Regex::replace",
         "Core\\Regex::quote"
       ],
-      "text": "Reading a long replacement text and escaping a long text now stop at the `memory` limit. Before, a replacement with many `$` characters could make a request use many times its limit."
+      "text": "`Core\\Regex::replace` and `Core\\Regex::quote` now stop at the `memory` limit when they read a long text. Before, a replacement with many `$` characters could make a request use many times its limit."
     },
     {
       "kind": "fixed",
@@ -2483,7 +2483,7 @@
         "Core\\Str::fromCodePoints",
         "Core\\Str::format"
       ],
-      "text": "Searching and replacing text now stops at the `memory` limit before it uses more memory. Before, a long search text could make a request use many times its limit."
+      "text": "Methods of `Core\\Str` that search, replace or split text, such as `replaceAll` and `indexOf`, now stop at the `memory` limit. Before, a long search text could make a request use many times its limit."
     },
     {
       "kind": "fixed",
@@ -2500,7 +2500,7 @@
         "Core\\Path::withExtension",
         "Core\\Path::matches"
       ],
-      "text": "A path with very many parts now uses only as much memory as its text needs, and building a path stops at the `memory` limit. Before, a long path could make a request use many times its limit."
+      "text": "The methods of `Core\\Path` now use only as much memory for a path with very many parts as its text needs. They also stop at the `memory` limit when they build a path. Before, a long path could make a request use many times its limit."
     },
     {
       "kind": "fixed",
@@ -2518,7 +2518,7 @@
         "Core\\Compress::compress",
         "Core\\Http\\Client::get"
       ],
-      "text": "Compressing and decompressing data now stops at the `memory` limit before the output uses more memory. Before, a small compressed input could make a request use many times its limit."
+      "text": "`Core\\Compress::compress`, `Core\\Compress::decompress` and `Core\\Http\\Client` now stop at the `memory` limit before the compressed or decompressed data uses more memory. Before, a small compressed input could make a request use many times its limit."
     },
     {
       "kind": "fixed",
@@ -2528,7 +2528,7 @@
         "Core\\Html::attributes",
         "Core\\Html::mergeAttributes"
       ],
-      "text": "Writing or merging HTML attributes now stops at the `memory` limit before it uses more memory. Before, a long `class` or another long value could make a request use many times its limit."
+      "text": "`Core\\Html::attributes` and `Core\\Html::mergeAttributes` now stop at the `memory` limit before they use more memory. Before, a long `class` or another long value could make a request use many times its limit."
     },
     {
       "kind": "fixed",
@@ -2540,7 +2540,7 @@
         "Core\\Zip::extract",
         "Core\\Zip::stream"
       ],
-      "text": "Reading a ZIP archive now stops at the `memory` limit before it holds more data. Before, a small archive could make a request use many times its limit."
+      "text": "The methods of `Core\\Zip` that read an archive, such as `read` and `extract`, now stop at the `memory` limit before they keep more data. Before, a small archive could make a request use many times its limit."
     },
     {
       "kind": "fixed",
@@ -2548,7 +2548,7 @@
         "Core\\Xml::reader",
         "Core\\Xml::parse"
       ],
-      "text": "An XML element with many attributes and a long XML text now stop at the `memory` limit sooner. Before, one call could use more memory than the limit before it stopped."
+      "text": "`Core\\Xml::reader` and `Core\\Xml::parse` now stop at the `memory` limit sooner for an element with many attributes and for a long text. Before, one call could use more memory than the limit before it stopped."
     },
     {
       "kind": "fixed",
@@ -2560,7 +2560,7 @@
         "Core\\Imap\\Folder::search",
         "Core\\Imap\\Folder::fetch"
       ],
-      "text": "A response of an IMAP server now stops at the `memory` limit before it is read into values. Before, a server could make a request use many times its limit."
+      "text": "The methods of `Core\\Imap` now check the `memory` limit before they read the response of a server into values. Before, a server could make a request use many times its limit."
     },
     {
       "kind": "fixed",
@@ -2571,7 +2571,7 @@
         "Core\\Markdown::toHtmlEach",
         "Core\\Markdown::live"
       ],
-      "text": "A Markdown text now stops at the `memory` limit while it is rendered. Before, a small text with very many short lines could use many times its size."
+      "text": "`Core\\Markdown::toHtml`, `toHtmlEach` and `live` now stop at the `memory` limit while they make the HTML. Before, a small text with very many short lines could use many times its size."
     },
     {
       "kind": "fixed",
@@ -2581,7 +2581,7 @@
         "Core\\Xml::parse",
         "Core\\Html::parse"
       ],
-      "text": "A query string with many parameters and a document with many elements now stop at the `memory` limit sooner. Before, one call could pass the limit by about a sixth before it stopped."
+      "text": "`Core\\Uri::parseQuery` and `Core\\Request::queryParameters` now stop at the `memory` limit sooner for many parameters. `Core\\Xml::parse` and `Core\\Html::parse` do the same for many elements. Before, one call could use about a sixth more memory than the limit."
     },
     {
       "kind": "fixed",
@@ -2592,7 +2592,7 @@
         "Core\\Imap\\Folder::fetch",
         "Core\\Imap\\Folder::search"
       ],
-      "text": "An Outlook file, a `winmail.dat` and a uuencoded text now stop at the `memory` limit while they are read. Before, a small file could use many times its size."
+      "text": "`Core\\Mail\\Message::parse` and `Core\\Imap\\Folder::fetch` now stop at the `memory` limit while they read an Outlook file, a `winmail.dat` or a uuencoded text. Before, a small file could use many times its size."
     },
     {
       "kind": "fixed",
@@ -2603,7 +2603,7 @@
         "Core\\Imap\\Folder::fetch",
         "Core\\Imap\\Folder::search"
       ],
-      "text": "A received mail now stops at the `memory` limit while it is parsed. Before, a mail with very many short header lines could use many times its size."
+      "text": "`Core\\Mail\\Message::parse` and `Core\\Imap\\Folder::fetch` now stop at the `memory` limit while they parse a mail. Before, a mail with very many short header lines could use many times its size."
     },
     {
       "kind": "fixed",
@@ -2641,7 +2641,7 @@
       "features": [
         "Core\\Sse::upgrade"
       ],
-      "text": "An event stream whose client disconnected now counts against `max_open` until the program that sends the events ends. Before, a client that connected and disconnected again and again could start more programs than `max_open` allows. A `HEAD` request for an event stream now starts no program."
+      "text": "An event stream whose client disconnected now counts toward `[server.connection] max_open` until the program that sends the events ends. Before, a client that connected and disconnected again and again could start more programs than `max_open` allows. A `HEAD` request for an event stream now starts no program."
     },
     {
       "kind": "fixed",
@@ -2650,7 +2650,7 @@
       "features": [
         "Core\\FileTransfer::open"
       ],
-      "text": "An SFTP server can no longer make the memory of your process grow by never finishing a key exchange. At most 256 requests of the server can wait for a reply during the exchange. One more ends the connection."
+      "text": "An SFTP server can no longer make the memory of your process grow by never finishing a key exchange. During the exchange, the server can send at most 256 requests that need a reply. One more ends the connection."
     },
     {
       "kind": "fixed",
@@ -2684,7 +2684,7 @@
       "features": [
         "lang:types/type-aliases"
       ],
-      "text": "A `type` alias whose full type has more than 10,000 parts or 128 levels is now the error `E0348`. Before, a few lines that each used the alias before them twice could keep the compiler busy without end."
+      "text": "A `type` alias whose full type has more than 10,000 parts or 128 levels is now the error `E0348`. Before, a few aliases that each used the previous alias twice could keep the compiler busy without end."
     },
     {
       "kind": "fixed",
@@ -2698,7 +2698,7 @@
       "features": [
         "Core\\Passkey\\Credential::of"
       ],
-      "text": "`Core\\Passkey\\Credential::of` now throws a `LogicError` for a public key that nests more than 16 levels. No real passkey has such a key, and a registration already did not accept one."
+      "text": "`Core\\Passkey\\Credential::of` now throws a `LogicError` for a public key that nests more than 16 levels. No real passkey has such a key. `Core\\Passkey::verifyRegistration` already threw an error for one."
     },
     {
       "kind": "fixed",
@@ -2746,7 +2746,7 @@
         "Core\\Html::parse",
         "Core\\Html::sanitize"
       ],
-      "text": "HTML with many specially chosen tag or attribute names is now quick to read. Before, such a document could keep a server core busy long after `cpu_time`."
+      "text": "`Core\\Html::parse` and `Core\\Html::sanitize` are now quick for HTML whose tag or attribute names were chosen to make the parser slow. Before, a document with many such names could keep a server core busy long after `cpu_time`."
     },
     {
       "kind": "fixed",
@@ -2755,7 +2755,7 @@
       "features": [
         "Core\\Mail\\Message::parse"
       ],
-      "text": "An Outlook file with many specially chosen names is now quick to read. Before, such a file could keep a server core busy long after `cpu_time`."
+      "text": "`Core\\Mail\\Message::parse` is now quick for an Outlook file whose internal names were chosen to make the parser slow. Before, a file with many such names could keep a server core busy long after `cpu_time`."
     },
     {
       "kind": "fixed",
@@ -2766,14 +2766,14 @@
         "Core\\Markdown::toHtmlEach",
         "Core\\Regex::replace"
       ],
-      "text": "Two kinds of long text are now quick to read. They are Markdown with an HTML tag that never ends, and a replacement text with many unfinished `${`. Before, each could keep a server core busy long after `cpu_time`."
+      "text": "`Core\\Markdown::toHtml` is now quick for a long text with an HTML tag that never ends. `Core\\Regex::replace` is now quick for a replacement text with many `${` that have no `}`. Before, each could keep a server core busy long after `cpu_time`."
     },
     {
       "kind": "fixed",
       "features": [
         "Core\\Html::later"
       ],
-      "text": "A long page with many `Core\\Html::later` parts is now put together much faster. A part that is in the page and also in the `placeholder` text of another part is now shown. Before, it was missing."
+      "text": "A long page with many `Core\\Html::later` parts is now put together much faster. The `placeholder` text of one part can contain the placeholder of a second part, and the first part is now shown. Before, its `placeholder` text stayed on the page."
     },
     {
       "kind": "fixed",
@@ -2794,7 +2794,7 @@
       "features": [
         "Core\\Socket::upgrade"
       ],
-      "text": "An open WebSocket no longer counts as a request in flight. Before, a client that opened many WebSockets could use up `[server] max_in_flight`, and the server then answered every request with `503`."
+      "text": "An open WebSocket no longer counts toward `[server] max_in_flight`, the limit for requests that run at the same time. Before, a client that opened many WebSockets could reach this limit, and the server then answered every request with `503`."
     },
     {
       "kind": "fixed",
@@ -2870,7 +2870,7 @@
         "Core\\Log::write",
         "Core\\Test::assertEqualsDeep"
       ],
-      "text": "An array that has the same nested array in many places no longer keeps a server core busy after `cpu_time`. `Core\\Uri::buildQuery` now stops at the limit. A dump or a log record now shows at most about ten thousand values."
+      "text": "An array that has the same nested array in many places no longer keeps a server core busy after `cpu_time`. `Core\\Uri::buildQuery` now stops at the limit. A dump or a log record now shows only about the first 10,000 values."
     },
     {
       "kind": "fixed",
@@ -2930,7 +2930,7 @@
         "directive:log.handler",
         "directive:log.handler_reserve_time"
       ],
-      "text": "The script in `[log] handler` now stops at `handler_reserve_time`. Before, a script that never ended could block one CPU core of the server for all requests. On a server, the script now also runs to its end after a request that `cpu_time` or `wall_time` stopped."
+      "text": "The script in `[log] handler` now stops when it has used the CPU time in `[log] handler_reserve_time`. Before, a script that never ended could block one CPU core of the server for all requests. On a server, the script now also gets this time after a request that `cpu_time` or `wall_time` stopped."
     },
     {
       "kind": "fixed",
@@ -2945,7 +2945,7 @@
         "Core\\Db::connect",
         "Core\\Db::open"
       ],
-      "text": "Opening a connection to a database server now stops after 30 seconds. Before, a server that accepted the connection and sent nothing could keep a request waiting with no end. Write `timeout` for another limit."
+      "text": "`Core\\Db::connect` and `Core\\Db::open` now stop after 30 seconds when they cannot open a connection to the server. Before, a server that accepted the connection and sent nothing could keep a request waiting with no end. To set another limit, use the option `timeout` of these methods."
     },
     {
       "kind": "fixed",
@@ -3048,7 +3048,7 @@
       "features": [
         "lang:concurrency/isolates-spawn-script-and-await"
       ],
-      "text": "A `spawn script` now frees its arguments and its result before the classes they use. Before, the server could read freed memory when it loaded a new version of a script whose result no program waited for."
+      "text": "When a `spawn script` ends, Novis now frees its arguments and its result first, and their classes after that. Before, the server could read freed memory when it loaded a new version of a script whose result no program waited for."
     },
     {
       "kind": "fixed",
@@ -3070,7 +3070,7 @@
         "Core\\Json::encodeEach",
         "Core\\Markdown::toHtmlEach"
       ],
-      "text": "`Core\\Csv::rows` and similar methods can read from an iterator that you wrote. If that iterator calls `advance()` on the result of the same method call, `advance()` now throws a `LogicError` that you can catch. Before, the program stopped with a fatal error."
+      "text": "`Core\\Csv::rows` and similar methods can read from an iterator that you wrote. If the `advance()` method of your iterator calls `advance()` on the rows that read from it, this call now throws a `LogicError`. Before, the program stopped with a fatal error that no `catch` could handle."
     },
     {
       "kind": "fixed",
@@ -3090,7 +3090,7 @@
         "Core\\Socket::upgrade",
         "Core\\Sse::upgrade"
       ],
-      "text": "The arguments of a `spawn script` are now freed when the script is cancelled before it starts. The same is true for a connection that never opens. Before, the server kept that memory until it stopped."
+      "text": "The arguments of a `spawn script` are now freed when the script is cancelled before it starts. The same is true for the arguments of `Core\\Socket::upgrade` and `Core\\Sse::upgrade` when the connection never opens. Before, the server kept that memory until it stopped."
     },
     {
       "kind": "fixed",
@@ -3126,14 +3126,14 @@
         "Core\\Socket::upgrade",
         "Core\\Sse::upgrade"
       ],
-      "text": "`callable $open = Core\\Socket::upgrade;` no longer compiles. The same is true for `Core\\Sse::upgrade`. Before, a call through `$open` could pass a method of an object, and the connection then used the object of the request, not a copy."
+      "text": "`callable $open = Core\\Socket::upgrade;` no longer compiles, and `Core\\Sse::upgrade` does not either. Before, a call through `$open` could pass a method of an object. The request and the connection then used the same object without a copy."
     },
     {
       "kind": "fixed",
       "features": [
         "Core\\Html::later"
       ],
-      "text": "A `Core\\Html::later` function that throws, calls `exit` or passes its `deadline` now shows only its `error` text. Before, the text that the function wrote before the error was added to the end of the page."
+      "text": "A `Core\\Html::later` function that throws an error or runs longer than its `deadline` now shows only its `error` text. Before, the text that the function wrote before the error was added to the end of the page."
     },
     {
       "kind": "fixed",
@@ -3158,7 +3158,7 @@
         "Core\\Html::later",
         "Core\\Command::run"
       ],
-      "text": "A `Core\\Html::later` function that calls `exit` now shows its `error` text. An `exit` in the `parse` method of a command's argument now ends the program. Before, the command printed a usage error."
+      "text": "A `Core\\Html::later` function that calls `exit` now shows its `error` text. With `Core\\Command::run`, an `exit` in the `parse` method of a command's argument now ends the program. Before, the command printed a usage error."
     },
     {
       "kind": "fixed",
@@ -3236,7 +3236,7 @@
         "tools:config/extension-grants-what-a-component-may-reach",
         "Core\\IO::move"
       ],
-      "text": "No program and no extension can now write to the folder of the compiled code, whatever its grants say. Before, a grant for a folder above that folder was enough in some cases. The server could then run code that a package wrote there."
+      "text": "Programs and extensions can no longer write to the folder of the compiled code, whatever their grants say. Before, a grant for a folder above that folder was enough in some cases. The server could then run code that a package wrote there."
     },
     {
       "kind": "fixed",
@@ -3246,7 +3246,7 @@
         "lang:types/array-t",
         "Core\\Arr::sort"
       ],
-      "text": "`Core\\Arr::sort` now keeps the array of a property until the sort ends. Before, `by` could return objects with a `compareTo` method that replaces the property and frees the array. The sort then read freed memory."
+      "text": "The `by` function of `Core\\Arr::sort` can return objects with a `compareTo` method, and that method can replace the property that has the sorted array. The sort now keeps the array until it ends. Before, the array was freed too early, and the sort read freed memory."
     },
     {
       "kind": "fixed",
@@ -3272,7 +3272,7 @@
         "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec",
         "Core\\Json::decodeAs"
       ],
-      "text": "A class with `#[Core\\Json\\Derive]` or `#[Core\\Db\\Derive]` does not compile now if a matching constructor parameter is `inout` or variadic. Before, a decode used a number from the input as a memory address."
+      "text": "A class with `#[Core\\Json\\Derive]` or `#[Core\\Db\\Derive]` does not compile now if the constructor parameter for one of its properties is `inout` or variadic. Before, a decode used a number from the input as a memory address."
     },
     {
       "kind": "fixed",
@@ -3309,7 +3309,7 @@
         "Core\\Script::finish",
         "lang:errors/try-catch-finally"
       ],
-      "text": "`Core\\Script::finish()` now always ends the script, also when a `finally` block throws an error. The error is written to the log. Before, a `catch` could stop the end of the script, and the program could read memory outside an object."
+      "text": "`Core\\Script::finish()` now always ends the script, also when a `finally` block throws an error. The error is written to the log. Before, the script could continue in a `catch` block after such an error, and the program could read memory outside an object."
     },
     {
       "kind": "fixed",
@@ -3320,7 +3320,7 @@
         "Core\\Test::double",
         "Core\\Test::partial"
       ],
-      "text": "A method must now fit every interface of its class that declares it. Before, only the first interface was checked, and a call through another one could read a memory address as a number. `implements I by $property` no longer forwards a method that returns `static`."
+      "text": "When several interfaces of a class declare the same method, the method of the class must now fit each of them. Before, only the first interface was checked, and a call through another one could read a memory address as a number. With `implements I by $property`, you now write each method that returns `static` in the class yourself."
     },
     {
       "kind": "fixed",
@@ -3352,7 +3352,7 @@
         "Core\\Request::queryParameters",
         "Core\\Uri::parseQuery"
       ],
-      "text": "A request that reaches its memory limit while it reads nested names such as `a[b][c]` now stops with the memory error. Before, it could write to freed memory."
+      "text": "A request that reaches its memory limit while it reads query parameters with nested names, such as `a[b][c]`, now stops with the memory error. Before, it could write to freed memory."
     },
     {
       "kind": "fixed",
@@ -3389,7 +3389,7 @@
       "features": [
         "lang:classes/interfaces"
       ],
-      "text": "With `implements I by $property`, a class passes each call of a method of `I` to the object in `$property`. When the caller's variable is `mixed`, such a call now checks its arguments, and this includes a `covariant` parameter. Before, the program could read an object as another class, or text as a number."
+      "text": "With `implements I by $property`, a class passes each call of a method of `I` to the object in `$property`. A call on a `mixed` variable now checks its arguments there, also for a `covariant` parameter, whose type is narrower than in the interface. Before, the program could read an object as another class, or text as a number."
     },
     {
       "kind": "fixed",
@@ -3408,7 +3408,7 @@
       "features": [
         "lang:classes/comparable"
       ],
-      "text": "A method reference to `compareTo` of a `Comparable` variable now throws a `LogicError` for an object of another class. Before, it read that object as the wrong class."
+      "text": "The method reference `$a->compareTo(...)` of a `Comparable $a` now throws a `LogicError` for an argument whose class is not the class of `$a`. Before, it read that argument as the wrong class."
     },
     {
       "kind": "fixed",
@@ -3491,7 +3491,7 @@
       "features": [
         "lang:classes/extend-blocks"
       ],
-      "text": "When you replace the value of a property that an `extend` block added, the `finally` block of a generator can run. It can now read and write the other added properties. Before, it read their default values, and its own writes were lost."
+      "text": "The value of a property that an `extend` block added can be a generator with a `finally` block. When you replace that value, the `finally` block runs and can now read and write the other added properties. Before, it read their default values, and its own writes were lost."
     },
     {
       "kind": "fixed",
@@ -3501,7 +3501,7 @@
         "lang:types/array-t",
         "lang:iteration/generators"
       ],
-      "text": "Limit handlers, signal handlers and other tasks now wait while Novis frees a waiting generator and runs its `finally` block. If an error leaves the block, its log record no longer has the properties that your error class adds. Before, such a handler, task or log record could read memory that was already free."
+      "text": "When Novis frees an unfinished generator, limit handlers, signal handlers and other tasks now wait until its `finally` block ends. If an error leaves the block, the log record of that error leaves out the properties that your error class adds. Before, the program could read memory that was already free in each of these cases."
     },
     {
       "kind": "fixed",
@@ -3546,7 +3546,7 @@
       "features": [
         "lang:classes/revocable-objects"
       ],
-      "text": "When you call `revoke()` on an object, `Core\\ObjectMap` now also deletes it if you stored it a second time under an equal `Core\\Time` key. Before, the map could still return the revoked object, and the program could read memory that was already free."
+      "text": "If you store an object in a `Core\\ObjectMap` twice under equal `Core\\Time` keys, the map has one entry for it. `revoke()` on the object now also deletes that entry. Before, the map could still return the revoked object, and the program could read memory that was already free."
     },
     {
       "kind": "fixed",
@@ -3574,7 +3574,7 @@
       "features": [
         "lang:types/array-t"
       ],
-      "text": "An expression can read an array element through one variable and pass the same array to a method through a second variable. The element now stays correct. Before, the expression could contain text from other memory."
+      "text": "After `$b = $a`, one expression can read an element through `$b` and pass `$a` to a method that changes it. The element that was read now keeps its value. Before, the expression could contain text from other memory."
     },
     {
       "kind": "fixed",
@@ -3583,7 +3583,7 @@
       "features": [
         "lang:types/array-t"
       ],
-      "text": "The program no longer stops when a callback stores the array whose element is being replaced, as in `$rows[\"a\"] = Core\\Arr::map($rows[\"a\"], $f)`. The callback stores the array as it was before the assignment."
+      "text": "A callback can now store the array whose element is being replaced, for example `$f` in `$rows[\"a\"] = Core\\Arr::map($rows[\"a\"], $f)`. If `$f` stores `$rows` in another variable, that variable gets the array from before the assignment. Before, the whole process stopped."
     },
     {
       "kind": "fixed",
@@ -3608,7 +3608,7 @@
       "features": [
         "lang:iteration/generators"
       ],
-      "text": "A program no longer uses freed memory when a generator ends inside an array. This happened when a method read a property and then removed a generator from the array. If nothing else used the generator, its `finally` block ran and could change the same property."
+      "text": "A method can read a property and then remove the last use of an unfinished generator from an array. The `finally` block of the generator then runs, and it can change the same property. The method now keeps the value that it read, and before, it used freed memory."
     },
     {
       "kind": "fixed",
@@ -3627,7 +3627,7 @@
         "Core\\Json::encode",
         "Core\\Json::encodeEach"
       ],
-      "text": "`Core\\Json::encode` no longer uses memory that is already free when a `toJson` method replaces the array that contains its object. The same is fixed for `Core\\Json::encodeEach`, when the `advance` method of your iterator reads the result of the same call to its end."
+      "text": "`Core\\Json::encode` no longer uses memory that is already free when a `toJson` method replaces the array that contains its object. The same is fixed for `Core\\Json::encodeEach`, when the `advance` method of your iterator itself reads all the output of that `encodeEach` call."
     },
     {
       "kind": "fixed",
@@ -3657,8 +3657,8 @@
         "lang:types/callable-classes-object-shapes",
         "lang:types/narrowing"
       ],
-      "text": "A write to an anonymous object after a test such as `$m is {n: string|int}` can no longer store a value of the wrong type. It throws a `RuntimeError` when the new value has another type than the current one. Before, a number could be read as a string, and the server could crash.",
-      "instead": "Create a new anonymous object with the new value, or make a copy with `clone` and write to the copy."
+      "text": "A write to an anonymous object after a test such as `$m is {n: string|int}` can no longer change the type of a field. It throws a `RuntimeError` when the new value has another type than the current one. Before, a number could be read as a string, and the server could crash.",
+      "instead": "Create a new anonymous object with the new value. Or make a copy with `clone` and write to the copy, which accepts every type that the test names."
     },
     {
       "kind": "fixed",
@@ -3679,7 +3679,7 @@
       "features": [
         "lang:types/array-t"
       ],
-      "text": "An array literal such as `[...$rows]` that passes the memory limit no longer damages the memory of the server. Before, it freed an empty array that later requests still used, and the server could crash."
+      "text": "An array literal such as `[...$rows]` that needs more memory than the limit allows no longer damages the memory of the server. Before, it freed an empty array that later requests still used, and the server could crash."
     },
     {
       "kind": "fixed",
@@ -3749,7 +3749,7 @@
         "Core\\IO::within",
         "tools:config/capabilities"
       ],
-      "text": "On Linux and macOS, `Core\\IO::within` no longer shows whether a folder outside `$base` exists. Every method that takes a file path now removes each `..` together with the name before it, also after a symbolic link. Before, a path such as `../secret/../base/a.txt` worked only if the folder `secret` existed."
+      "text": "On Linux and macOS, `Core\\IO::within` no longer shows whether a folder outside `$base` exists. Every method that takes a file path now first removes each `..` and the name before it from the text of the path. Before, a path such as `../secret/../base/a.txt` worked only if the folder `secret` existed."
     },
     {
       "kind": "fixed",
@@ -3849,7 +3849,7 @@
       "features": [
         "tools:config/app-per-application-blocks"
       ],
-      "text": "The server can answer a request without your program, for example with a `404`. The access log line of that answer now goes to the log of the matching configuration. Before, that line, with the path and address of the visitor, could go to the log file of another application on the same server."
+      "text": "The server can answer a request without your program, for example with a `404`. The access log line of that answer now goes to the log that is configured for this request. Before, that line, with the path and address of the visitor, could go to the log file of another application on the same server."
     },
     {
       "kind": "fixed",
@@ -4158,7 +4158,7 @@
         "Core\\Test::double",
         "Core\\Test::partial"
       ],
-      "text": "The functions of a test double are now written in the call, as `{ name: fn() => ... }`. A variable in place of the `{ ... }` does not compile, and neither does a function whose type is only `callable`. Before, a function with a wrong return type was accepted, and the test read a string as a number.",
+      "text": "The functions of a test double are now written in the call of `Core\\Test::double` or `Core\\Test::partial`, as `{ name: fn() => ... }`. A variable in place of the `{ ... }` does not compile, and neither does a function whose type is only `callable`. Before, a function with a wrong return type was accepted, and the test read a string as a number.",
       "instead": "Write the anonymous object in the call. For a function in a variable, declare the full type, such as `callable(): int`."
     },
     {
@@ -4187,7 +4187,7 @@
       "features": [
         "Core\\Db::connect"
       ],
-      "text": "A wrong or hostile PostgreSQL server can no longer make a program without a memory limit reserve 4 GB with a few bytes. Such a reservation could stop the whole program. Memory now grows only as the bytes arrive."
+      "text": "A wrong or hostile PostgreSQL server can no longer make a program without a memory limit reserve up to 4 GB at once. Before, a message of a few bytes was enough, and it could stop the whole program. Memory now grows only as the bytes arrive."
     },
     {
       "kind": "fixed",
@@ -4389,7 +4389,7 @@
         "lang:classes/lateinit",
         "lang:types/parameters"
       ],
-      "text": "The method `onPropertyGet` of `PropertyObserver` and the method `initProperty` of `LateInit` can now safely replace a property while an expression still uses its old value. When you pass a property as an `inout` argument, the called method can now also replace the object of that property. Before, the program used freed memory, so it could crash or read unrelated data."
+      "text": "The method `onPropertyGet` of `PropertyObserver` and the method `initProperty` of `LateInit` can now safely replace a property while an expression still uses its old value. When you pass `$a->b` as an `inout` argument, the called method can now also replace the object in `$a`. Before, the program used freed memory, so it could crash or read unrelated data."
     },
     {
       "kind": "fixed",
@@ -4512,7 +4512,7 @@
         "Core\\Regex::match",
         "directive:regex.backtracking"
       ],
-      "text": "A possessive quantifier in a regular expression, such as `a*+`, now never tries a shorter match. Before, `Core\\Regex::match(\"aaa\", \"a*+a\")` found `aaa`, and now the call returns `null`. Such a pattern is now an error when the setting `[regex] backtracking` is `deny`.",
+      "text": "A possessive quantifier in a regular expression, such as `a*+`, now never tries a shorter match. Before, `Core\\Regex::match(\"aaa\", \"a*+a\")` found `aaa`, and now the call returns `null`. Only the engine with backtracking can run such a pattern, so it is an error when `[regex] backtracking` is `deny`.",
       "instead": "To allow a shorter match, write `a*` in place of `a*+`."
     },
     {
@@ -4554,7 +4554,7 @@
         "Core\\Db\\Connection::executeMany",
         "Core\\Db\\Transaction::executeMany"
       ],
-      "text": "With PostgreSQL, a request no longer receives database replies of an earlier request. This could happen after `executeMany` in the earlier request reached its `timeout` or the request was canceled. The connection is now closed when `executeMany` ends before several of its replies arrived."
+      "text": "With PostgreSQL, a request no longer receives database replies of an earlier request. This could happen after `executeMany` in the earlier request reached its `timeout` or the request was canceled. The connection is now closed when `executeMany` stops before the reply to its last set of parameters."
     },
     {
       "kind": "fixed",
@@ -4635,7 +4635,7 @@
       "features": [
         "Core\\Db\\Connection::runTransaction"
       ],
-      "text": "Open SQLite transactions and open `queryEach` calls no longer stop the other requests on the same worker of `nvs serve`. Before, a request that used a file or a database could wait until one of them ended. On Linux, this happened with two open transactions or calls, and on other systems with two for each CPU."
+      "text": "Open SQLite transactions and open `queryEach` calls no longer stop the other requests on the same worker of `nvs serve`. Before, a request that used a file or a database could wait until one of them ended. Two open transactions or calls were enough on Linux, and other systems needed two for each CPU."
     },
     {
       "kind": "fixed",
@@ -4813,7 +4813,7 @@
         "Core\\Uuid::toBytes",
         "Core\\Crypto\\PublicKey::write"
       ],
-      "text": "`Core\\Uuid::toBytes` and `Core\\Crypto\\PublicKey::write` now return `tainted bytes`. Before, a visitor could send a UUID or a key whose bytes are HTML, and the program got them back as trusted. For your own key, use `Core\\Taint::assertTrustedBytes`.",
+      "text": "`Core\\Uuid::toBytes` and `Core\\Crypto\\PublicKey::write` now return `tainted bytes`. Before, a visitor could send a UUID or a key whose bytes are HTML, and the program got them back as trusted.",
       "instead": "Declare the variable as `tainted bytes`. For your own key, write `Core\\Taint::assertTrustedBytes($bytes, 'our own key')`."
     },
     {
@@ -4874,7 +4874,7 @@
       "features": [
         "tools:cli/nvs-ext-new-and-nvs-ext-build"
       ],
-      "text": "An extension method whose result is `tainted` can no longer return a `Core\\Uri`. Before, `Core\\Uri::host` and the other methods gave outside text back as a plain `string`. A method whose result contains a `Core\\Uri` also no longer accepts a `tainted` argument.",
+      "text": "An extension method can no longer return a `Core\\Uri` if its result is declared as `tainted`, which means text from outside. Before, `Core\\Uri::host` and the other methods gave outside text back as a plain `string`. A method whose result contains a `Core\\Uri` also no longer accepts a `tainted` argument.",
       "instead": "Return the address as a `string`. The program checks it and then calls `Core\\Uri::parse`."
     },
     {
@@ -4986,7 +4986,7 @@
         "Core\\Reflect\\ClassInfo::call",
         "lang:iteration/the-two-interfaces"
       ],
-      "text": "Some properties and parameters have a type such as `Iterator<int>` or `Core\\ObjectMap<Tag, int>`. Giving them an object through an `object` variable, `Core\\Reflect` or a plain `callable` now throws an error. Before, an iterator of strings was accepted there, and the loop read memory at a wrong address.",
+      "text": "Some properties and parameters have a type such as `Iterator<int>` or `Core\\ObjectMap<Tag, int>`. Giving them any object through an `object` variable, `Core\\Reflect` or a plain `callable` now throws an error, because Novis cannot check the `<...>` there. Before, an iterator of strings was accepted there, and the loop read memory at a wrong address.",
       "instead": "Use a variable of the class to write the property or call the method. For a function, write the full type, such as `callable(Iterator<int>): int`."
     },
     {
@@ -5053,7 +5053,7 @@
       "features": [
         "Core\\Test::request"
       ],
-      "text": "A `;` in a name or a value of the `cookies` option throws a `LogicError`, and so does a `=` in a name. Before, the request sent a second cookie.",
+      "text": "A `;` in a name or a value of the `cookies` option of `Core\\Test::request` throws a `LogicError`, and so does a `=` in a name. Before, the request sent a second cookie.",
       "instead": "Write each cookie as its own entry, as in `[\"sid\" => \"a\", \"theme\" => \"dark\"]`."
     },
     {
@@ -5103,7 +5103,7 @@
       "features": [
         "lang:iteration/core-collections-are-iterable"
       ],
-      "text": "An `object` with a `Core` collection, such as a `Core\\ObjectSet`, can now be converted with `as Iterable<mixed>`. Before, the conversion threw an error, but `is Iterable<mixed>` was already `true`."
+      "text": "A `Core` collection in an `object` variable, such as a `Core\\ObjectSet`, can now be converted with `as Iterable<mixed>`. Before, the conversion threw an error, but `is Iterable<mixed>` was already `true`."
     },
     {
       "kind": "fixed",
@@ -5132,7 +5132,7 @@
       "features": [
         "tools:cli/nvs-ext-new-and-nvs-ext-build"
       ],
-      "text": "An extension does not load if its WebAssembly component has more than one memory, two tables or four core instances. Before, one request that called such an extension could use up the extension instances that other requests need. Their calls to an extension then threw an `ExtensionError`."
+      "text": "An extension does not load if its WebAssembly component has more than one memory, more than two tables or more than four core instances. Before, one request that called such an extension could use up the extension instances that other requests need. Their calls to an extension then threw an `ExtensionError`."
     },
     {
       "kind": "fixed",

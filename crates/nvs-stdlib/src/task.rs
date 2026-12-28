@@ -294,7 +294,9 @@ const AFTER_RESPONSE_DOC: MethodDoc = MethodDoc {
             name: "fn",
             desc: "The function to run. It takes no arguments, and its return value is ignored. An \
                    error it throws is written to the log, and no `catch` in the request sees it. \
-                   On a server, all that it prints with `echo` goes to the log as one record.",
+                   On a server and in `Core\\Test::request`, all that it prints with `echo` goes \
+                   to the log as one record. The record's `output` field has at most 64 KiB of \
+                   it. The `output_bytes` field is the length of the whole output.",
             shape: &[],
         },
         ParamDoc {

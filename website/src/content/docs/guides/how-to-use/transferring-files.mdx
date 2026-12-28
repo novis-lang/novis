@@ -174,12 +174,14 @@ Your program can use its connection until the request or the script ends. `close
 
 A new sign-in takes time. So after a request, Novis keeps the network connection to the server open, and
 a later request can use it. Novis keeps it only when no download or upload is still open on it. Before a later
-request uses the connection, Novis checks that the connection still works. `pool = false` in the
-block opens a new connection for each `open`.
+request uses the connection, Novis checks that the connection still works.
 
-`[file_transfer.<name>.pool] max` is the highest number of open connections for each CPU core. The
-default is `4`. When all of them are busy, `open` waits for a free one. The setting `acquire` in the
-same block limits this wait, and its default is `5s`. After that time, `open` throws an `IOError`.
+The key `pool` changes this. It is either `false` or a table of settings, and a block can have only one
+of the two. With `pool = false` in `[file_transfer.<name>]`, each `open` makes a new connection.
+
+The table is `[file_transfer.<name>.pool]`. Its key `max` is the highest number of open connections for
+each CPU core. The default is `4`. When all of them are busy, `open` waits for a free one. The key
+`acquire` limits this wait, and its default is `5s`. After that time, `open` throws an `IOError`.
 
 ## Do and don't
 

@@ -2,13 +2,14 @@ Reads a file from a server in chunks of at most 64 KiB, so a large file never ha
 
 You use the result in a `foreach` loop, or pass it to a method that takes chunks, such as
 `Core\Csv::rows`. Each chunk is `tainted bytes` (data from outside your program), because the server
-sent it. The second argument is the first byte to read. With it, you can continue a download that
-stopped, after the bytes you already have. When the offset is the size of the file, the loop gets
-no chunks and no error. So you can use the saved size as the offset, even when the earlier download
-was complete.
+sent it.
 
-On FTP and FTPS, the `REST` command sends the offset to the server. A `directory` block (a folder on
-disk that replaces the server) reads the file from the offset.
+The second argument, `$offset`, is the position of the first byte to read. The default is `0`, the
+start of the file. To continue a download that stopped, pass the number of bytes you already have. If
+you already have the whole file, the loop gets no chunks and no error.
+
+An FTP or FTPS server must support the `REST` command (start at a position) for an offset above `0`.
+If it does not, the call throws an `IOError`.
 
 An FTPS server must end the download with the TLS message `close_notify`. Without it, the loop
 throws an `IOError`.

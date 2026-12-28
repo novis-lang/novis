@@ -1,13 +1,15 @@
 Returns the state of a background job, as one of the five `Core\Queue\State` cases.
 
 `Core\Queue::status` returns a `Core\Queue\JobStatus`, and `state()` is one of its methods. A job is
-`Pending` while it waits, `Claimed` while a worker runs it, and `Succeeded` after it ran. A job is
-`Dead` after it failed for good, and `Cancelled` after `Core\Queue::cancel` stopped it. A
-worker is the part of the server that runs queued jobs.
+`Pending` while it waits, and `Claimed` while a worker runs it. A worker is the part of the server that
+runs queued jobs. A job is `Succeeded` after it ran without an error. It is `Dead` after it failed and
+does not run again, and `Cancelled` after `Core\Queue::cancel` removed it.
 
-A job that fails goes back to `Pending` until its attempts run out. A job that throws
-`Core\Queue\GiveUp` is `Dead` at once. The
-values of a `Core\Queue\JobStatus` are read once, when `status` is called. Call `status` again to
+After a failed attempt, the job is `Pending` again. When its last attempt fails, it is `Dead`. It is
+`Dead` at once when it throws `Core\Queue\GiveUp`, or a `Core\Mail\SendError` whose `kind` is not
+`TryLater`.
+
+The values of a `Core\Queue\JobStatus` are read once, when `status` is called. Call `status` again to
 see a newer state.
 
 **The examples below** follow one job from `Pending` to `Succeeded`. They show a failed job that

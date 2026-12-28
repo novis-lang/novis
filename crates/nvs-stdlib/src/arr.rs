@@ -2156,12 +2156,12 @@ const AVERAGE_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Arr::shapeAs`'s reference card — `rule:core-api/reference-card`.
 const SHAPE_AS_DOC: MethodDoc = MethodDoc {
-    short: "Reads `$a` as the type `T` written at the call site. `T` is an inline shape such as \
-            `{ name: T }`, or a class with `#[Json\\Derive]`. Each field that `T` names is \
-            converted with `as`, and other keys are left out. A field of type \
-            `Core\\Time\\Date`, `TimeOfDay`, `DateTime`, `Instant`, `Duration`, `Zone` or \
-            `Core\\Uuid` reads its text, such as `2026-05-14` for a `Date`. Write `array<T>` to \
-            read a list.",
+    short: "Converts `$a` to the type `T` that you write in the call. `T` is a shape (a list of \
+            fields and their types), such as `{ name: string, age: int }`, or a class with \
+            `#[Core\\Json\\Derive]`. Each field of `T` is converted with `as`, and other keys are \
+            left out. A field of type `Core\\Time\\Date`, `TimeOfDay`, `DateTime`, `Instant`, \
+            `Duration`, `Zone` or `Core\\Uuid` is created from text, such as `2026-05-14` for a \
+            `Date`. To read a list, write a type such as `array<Order>`.",
     params: &[ParamDoc {
         name: "a",
         desc: "The loose values to read: a form, a query string, a decoded document, or an \
@@ -2170,8 +2170,8 @@ const SHAPE_AS_DOC: MethodDoc = MethodDoc {
                that such text fills must be `tainted` too.",
         shape: &[],
     }],
-    ret: "A new `T` where every field has its declared type. For an `array<T>`, one `T` per \
-          entry, in the array's own order.",
+    ret: "A new `T` where every field has its declared type. For `array<Order>`, it is a list with \
+          one `Order` for each entry, in the order of the array.",
     errors: &[
         ErrorDoc {
             error: "ParseError",
@@ -2182,8 +2182,8 @@ const SHAPE_AS_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "`T` is a class without `#[Json\\Derive]`, so there is no field list to read \
-                   `$a` against.",
+            desc: "`T` is a class that has neither `#[Core\\Json\\Derive]` nor its own `fromJson` \
+                   method. The compiler finds this mistake before the program runs.",
         },
     ],
 };

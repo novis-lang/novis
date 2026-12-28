@@ -20,7 +20,7 @@ same type. Elements of different types are the error `E0414`, and so is an empty
 written type, an array literal does not compile. Put it in a typed variable first.
 
 An `inout` loop also visits only the elements the array had when it began. An element that the body
-adds is not visited.
+adds is not visited. After `$copy = $rows`, an `inout` loop over `$rows` does not change `$copy`.
 
 A later `foreach` in the same function can declare the same variable again with the same type. With
 another type, the second declaration is the error `E0406`.

@@ -1,20 +1,19 @@
-`Core\Session::getSecret()` reads a secret from the session, for example an access token of the
-user. It reads a secret that `Core\Session::setShortLivedSecret()` or
-`Core\Session::setLongLivedSecret()` saved. A short-lived secret ends when the visitor closes the
-browser. A long-lived secret stays after that.
+`Core\Session::getSecret($key, $keys)` reads a secret from the session, for example an access token
+of the user. `$key` is the name that `Core\Session::setShortLivedSecret()` or
+`Core\Session::setLongLivedSecret()` saved the secret under.
 
-The secret is saved encrypted, and `getSecret()` tries every key in `$keys`. So you can add a new
-key at the front and still read secrets that an older key encrypted.
+`$keys` is a list of encryption keys. The secret is saved encrypted, and `getSecret()` tries every
+encryption key in the list. So you can add a new one at the front and still read older secrets.
 
-The result is `tainted` (it can be text from outside your program).
+The result is `tainted` (it can be text from outside your program). It is `null` when nothing is
+saved under `$key`, or when no encryption key can decrypt the secret. `Core\Session::get()` returns
+`null` for a secret.
 
-The result is `null` when nothing is saved under the key, and when no key can decrypt the secret.
-Both cases give the same `null`, so a program learns nothing about a key it does not have.
-`Core\Session::get()` returns `null` for a secret.
+A short-lived secret is deleted when the visitor closes the browser or is inactive for
+`[session] short_lived`. A long-lived secret is kept after the browser closes.
 
-Outside a request, `getSecret()` throws a `LogicError`. An empty `$keys` list, or a key that is not
-32 bytes long, also throws a `LogicError`. A store that cannot be opened throws a `RuntimeError`,
-and a store that cannot be reached throws an `IOError`.
+`getSecret()` throws a `LogicError` outside a request. It also throws one when `$keys` is empty or
+has a key that is not 32 bytes long. If the session store (the server's session data) cannot be
+opened, it throws a `RuntimeError`. If it cannot be reached, it throws an `IOError`.
 
-**The examples below** read a secret of each lifetime and change keys without losing secrets. The
-last one is a page that needs the user's access token.
+**The examples below** read secrets, change encryption keys, and use a token on a page.

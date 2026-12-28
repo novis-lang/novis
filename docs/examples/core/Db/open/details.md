@@ -6,9 +6,9 @@ change that check. `Core\Http\Client` has the same four settings.
 - `tlsVerifyHost: false` checks the certificate, but not the host name in it.
 - `tlsVerify: false` checks nothing.
 
-Each setting needs a grant for the host, under `[capabilities.tls]` in `nvs.toml`. `tlsCa` needs
-`anchors`, `tlsPin` needs `pin`, `tlsVerifyHost` needs `any_name`, and `tlsVerify` needs `insecure`.
-Without the grant, the call throws a `LogicError`, and nothing is sent.
+Each setting needs a capability (a permission) for the host, under `[capabilities.tls]` in
+`nvs.toml`. `tlsCa` needs `anchors`, `tlsPin` needs `pin`, `tlsVerifyHost` needs `any_name`, and
+`tlsVerify` needs `insecure`. Without it, the call throws a `LogicError`, and nothing is sent.
 
 `tlsVerify: false` is still encrypted, but another machine on the network can pretend to be the
 server. It can then read every query and row. With SQL Server, it can also read the password. Give

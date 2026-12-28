@@ -685,9 +685,9 @@ const VERIFY_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "Every claim in the payload, by name, and each one is `tainted`. A signature shows who \
-          wrote a value, but not that the value is safe to use. The result includes `exp` and \
-          `iat` as strings of decimal digits.",
+    ret: "Every claim in the token, by name, and each one is `tainted` (text from outside the \
+          program). A signature shows who wrote a value, but not that the value is safe to use. \
+          The result includes `exp` and `iat` as strings of decimal digits.",
     errors: &[
         ErrorDoc {
             error: "LogicError",

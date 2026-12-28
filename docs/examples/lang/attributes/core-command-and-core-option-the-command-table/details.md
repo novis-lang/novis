@@ -33,7 +33,8 @@ Novis does not add a `--help` option to your commands, so `deploy --help` is a u
 help page with `Core\Command::help`.
 
 A time value is a `Core\Time\Date`, `TimeOfDay`, `Instant` or `DateTime`. A `DateTime` needs its time
-zone, as in `2026-03-14T09:00:00+01:00[Europe/Vienna]`.
+zone, as in `2026-03-14T09:00:00+01:00[Europe/Vienna]`. For a class that implements `Parses`, its
+`parse` method makes the object from the text.
 
 `Core\Attributes::get<Core\Command>` returns the `name` and `about` of one command.
 `Core\Attributes::get<Core\Option>` returns the fields of one option.

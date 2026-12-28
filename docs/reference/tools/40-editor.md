@@ -184,10 +184,11 @@ hide each `secretLiteral` range. Such a range is a value written in the code tha
 `secret` variable. When a string assigned to such a variable inserts a value, the inserted part is
 hidden too.
 
-A `taintedDeclaration` range is the name of a declaration whose type is `tainted`. The editor never
-hides it. It shows a symbol next to it. The server sends these ranges only when the setting
-`nvs.taint.mark` is not `off`, and `off` is the default. A password on a shared screen is a
-security problem. A tainted value on a shared screen is not, so the symbol only helps you learn.
+A `taintedDeclaration` range is the name of a variable whose type is `tainted`: its value comes from
+outside the program. The editor never hides it. It shows a symbol after the name when the setting
+`nvs.taint.mark` is not `off`. The default is `off`. The server sends these ranges with every value
+of the setting. A password on a shared screen is a security problem. A tainted value on a shared
+screen is not, so the symbol only helps you learn.
 
 The server chooses both kinds of range. The client does not. A client that hid every variable named
 `password` would have a second and weaker definition of a secret.
@@ -373,8 +374,9 @@ messages on standard input and writes them on standard output. It takes no argum
 about the program arrives in the editor's `launch` request.
 
 `nvs dap` runs the program inside its own process. What the program writes to standard output and
-standard error appears in the editor's debug console as text. The program cannot write a protocol
-message, even if it prints one. Its standard input is empty.
+standard error appears in the editor's debug console as text. This is also true for output that
+looks like a protocol message. The editor never reads the program's output as a message. The
+program's standard input is empty.
 
 `nvs dap` only starts programs. It cannot attach to a program that is already running, and nothing
 in Novis listens for a debugger. A production server cannot be debugged.
@@ -424,8 +426,8 @@ patterns are matched against the editor's path.
   method steps over it. A step over an `await` stops at the next statement of the same function,
   and other tasks run while it waits.
 - **The returned value.** After a step out, the Variables view shows the value the function
-  returned, first, as `f() returned`. If the function has no return type written, the value is
-  shown redacted, because it may be `secret`.
+  returned, first, as `f() returned`. If the function has no return type written, the view hides the
+  value, because it may be `secret`.
 - **Pause.** A pause stops the program at its next statement.
 - **Exceptions.** *Uncaught Exceptions* is on by default. It stops where an exception is thrown that
   no `catch` handles. *All Exceptions* stops at every `throw`. Each exception stops the program once.
@@ -437,7 +439,8 @@ patterns are matched against the editor's path.
   its data from the custom request `nvsTaskTree`. `nvs dap` reports `supportsNvsTaskTree` when it
   starts.
 
-A `secret` value is shown redacted in the Variables view.
+A `secret` value is a password, a key or another value that must not be shown. The Variables view
+hides such a value.
 
 ## Conditions, hit counts and log messages
 
@@ -448,9 +451,9 @@ never changes what the program does.
 
     $count > 3 && $user->name == 'admin'
 
-That condition is valid. `count($items) > 3` is not valid, because it calls a function. A condition
-that is not valid leaves its breakpoint unverified, and the editor shows the error on it. A
-condition may not read a `secret` variable.
+That condition is valid. `count($items) > 3` is not valid, because it calls a function. When a
+condition is not valid, the program does not stop at that breakpoint. The editor shows the breakpoint
+as unverified, with the error. A condition may not read a `secret` variable.
 
 If a condition cannot be evaluated when the program reaches it, the program stops there. The debug
 console says why.
@@ -459,65 +462,70 @@ A hit count is `N`, `>N`, `>=N`, `==N` or `%N`. `N` alone means `>=N`. A hit is 
 condition is true.
 
 A log message writes a line to the debug console, and the program does not stop. A part in `{}` is
-an expression, with the same rules as a condition. It may read a `secret` variable, and shows it
-redacted:
+an expression, with the same rules as a condition. It may read a `secret` variable, but the line
+does not show the value:
 
     total is {$total} for {$user->name}
 
 # The VS Code extension
 
-    editors/vscode
+The extension adds Novis to VS Code. It colours a `.nvs` file when you open it. Then it starts the
+language server `nvs lsp` and shows what the server returns. The language server is a program that
+reads your code and finds errors, completions and declarations.
 
-The reference client, and what a person installs to write Novis in VS Code. It colours a `.nvs` file
-the moment the file opens, starts `nvs lsp` behind it, and shows what that server answers. You
-install it from the VS Code Marketplace, where its id is `novis-lang.nvs`. VSCodium, Cursor and other
-VS Code builds install it from Open VSX, with the same id. Each release also has it as a `.vsix` file.
+You install the extension from the VS Code Marketplace, where its id is `novis-lang.nvs`. VSCodium,
+Cursor and other VS Code builds install it from Open VSX, with the same id. Each release also has it
+as a `.vsix` file.
 
-It holds no knowledge of the language. Every diagnostic, completion, hover, definition and semantic
-colour it shows arrived over the protocol from the server described above; its own source starts a
-process, reads settings and draws. A second answer to what a name means — one written here, in
-TypeScript, beside the compiler's — would be a thing to keep in step forever and would be the wrong
-one first.
+Every error, completion, hover text and definition comes from the server. So the editor and
+`nvs check` use the same type checker.
 
 ## What it claims
 
-`.nvs`, and nothing else. It starts when you open a Novis document, when the workspace has a file
-named `nvs.toml`, or when you start a debug session of type `nvs`. It also starts when you open a
-`vscode://novis-lang.nvs/` link, such as a profile link in the debug viewer. In any other window it
-does not start.
+The extension handles `.nvs` files. It starts in each of these cases:
 
-It adds breakpoints to `.nvs` files and a debugger of type `nvs`. A debug session starts
-`nvs dap`, described above, with the same binary the language server uses, or with the launch
-configuration's `nvsCommand`. VS Code offers a configuration for each `mode` when you add one to
+- You open a `.nvs`, `.nvst` or `.lspt` file.
+- The workspace has a file named `nvs.toml`.
+- You start a debug session of type `nvs`.
+- You open a `vscode://novis-lang.nvs/` link, such as a profile link in the debug viewer.
+
+In any other window it does not start. It also does not start in a workspace that you have not
+trusted, because a workspace can choose which `nvs` program runs.
+
+It adds breakpoints to `.nvs` files and a debugger of type `nvs`. A debug session starts `nvs dap`
+with the same `nvs` program that the language server uses. The launch configuration can name another
+one in `nvsCommand`. VS Code offers a configuration for each `mode` when you add one to
 `launch.json`.
 
-A file named `nvs.toml` gets completion and nothing else. After a `[`, you get the block headers. On an
-empty line under a header, you get the keys of that block, with the default and the comment from the
-default file. A key the block already sets is not offered again. The extension does not claim TOML
-files, so a TOML extension you already have still colours and checks the file. The editor shows both
-extensions' completions together.
+In a file named `nvs.toml`, you get completion. After a `[`, the list has the names of the blocks. On
+an empty line in a block, it has the keys of that block, each with its default and a description. A
+key that the block already sets is not in the list. The extension does not register the TOML
+language. A TOML extension that you already have still colours and checks the file, and you see the
+completions of both.
 
-A second language is registered for `.nvst` and `.lspt` — the two case formats above — coloured and
-nothing more, so a case reads as the program inside it. No server is started for one.
+A `.nvst` file is a test case of the Novis language. A `.lspt` file is a test case of the language
+server. The extension only colours these files.
+
+In the file list of the Explorer, a letter beside a file shows what the file declares. `C` is one
+class, `I` an interface, `E` an enum and `T` a type alias. `R` is a file with routes.
 
 ## Colour arrives twice
 
-A TextMate grammar ships in the extension and colours what a regular expression can see: keywords,
-strings, comments, type positions, the `<?nvs ?>` and `<?= ?>` openers and the HTML around them. That
-is what makes a file legible before any process has started. Semantic tokens from the server land on
-top once it answers, correcting the places only a parse can decide — which of two identically spelled
-names is a class, which is a parameter, which value carries `secret`.
+The colours of a `.nvs` file come in two steps:
 
-Both layers ship *names*, never colours. Every scope is a standard TextMate name suffixed `.nvs`,
-every token type is one of LSP's own, and the extension changes no colour unless you ask it to.
-Your theme keeps its opinions about what a keyword looks like. The two
-modifiers Novis adds are not in LSP's legend and cannot be, so a theme that has never heard of
-`tainted` styles the token underneath it — the value is coloured as the variable it is, rather than
-as nothing.
+1. When the file opens, a grammar in the extension colours keywords, strings, comments, types and
+   the HTML. This needs no server.
+2. When the server answers, it corrects the colours that need a full parse. For example, it knows
+   whether a name is a class or a parameter. These corrections are called semantic highlighting.
 
-The extension turns on semantic highlighting for `.nvs` files. Some themes turn it off, and then the
-editor ignores every token the server sends. Your theme still picks each colour. To turn it off, set
-`"editor.semanticHighlighting.enabled": false` inside `"[nvs]"` in your settings.
+Your theme chooses every colour. The extension only tells the theme what each word is. The server
+adds two marks that other languages do not have. `tainted` is a value from outside the program, such
+as request data. `secret` is a value that must not be shown, such as a password. A theme with no
+style for them shows the usual colour of a variable.
+
+The extension turns on semantic highlighting for `.nvs` files, also when your theme turns it off. To
+use only the first step, set `"editor.semanticHighlighting.enabled": false` inside `"[nvs]"` in your
+settings.
 
 Some themes give class names and methods almost the same colour. You can fix that in two ways. The
 extension has two colour themes, **Novis Dark** and **Novis Light**, and you can pick one. Or you can
@@ -544,34 +552,25 @@ Use `editor.semanticTokenColorCustomizations` and `workbench.colorCustomizations
 
 | Setting | Default | What it does |
 |---|---|---|
-| `nvs.path` | `""` | absolute path to the `nvs` binary. Empty, or a path where there is no file, means look it up on `PATH` |
-| `nvs.lsp.enable` | `true` | whether to run the server at all. Off leaves the TextMate colour and nothing else |
-| `nvs.lsp.trace.server` | `"off"` | log the frames exchanged with the server into the Novis output channel — `off`, `messages`, or `verbose` for the frame bodies too |
-| `nvs.check.scope` | `"workspace"` | which files the server reads, so which types completion offers and which files diagnostics are published for — `workspace` for every file under the workspace folder, which is also the only scope an unreferenced private member is dimmed at, `open` for the open documents and what they require or autoload |
-| `nvs.codeLens.enable` | `true` | whether a declaration carries its reference, implementor and override counts as a lens. Click a lens to see the list of places it counts |
+| `nvs.path` | `""` | the full path of the `nvs` program. When it is empty, or no file is at this path, the extension uses `nvs` from `PATH` |
+| `nvs.lsp.enable` | `true` | runs the language server. With `false`, a file has only its basic colours, and **secret values are not hidden** |
+| `nvs.lsp.trace.server` | `"off"` | writes the messages between the editor and the server to the Novis output channel. `messages` writes one line for each message, and `verbose` also writes its content |
+| `nvs.check.scope` | `"workspace"` | which files the server reads. Completion, references and errors cover these files. `workspace` is every file in the workspace folder. `open` is the open files and the files they load with `require` or `autoload`. Only with `workspace`, a private method or property that nothing uses is shown in a paler colour |
+| `nvs.codeLens.enable` | `true` | shows a line above a declaration with the number of its references, implementations and overrides. Click the line to see the list of places |
 | `nvs.inlayHints.parameterNames` | `true` | whether a literal argument shows the name of the parameter it fills, such as `length:` before `4`. With `false`, only the type hints after a `var` stay |
-| `nvs.template.services` | `true` | whether the editor's own HTML, CSS and JavaScript services answer inside an inline-HTML region |
-| `nvs.template.format` | `true` | whether the editor's own HTML formatter lays out the markup of a template after `nvs fmt` has laid out the Novis — see below |
-| `nvs.secrets.redact` | `true` | conceal the ranges the server reports as `secret` |
-| `nvs.taint.mark` | `"off"` | whether a `tainted` value carries a marker glyph as well as the token modifier every theme already styles — `off`, `declaration` for each declaration whose type carries it, or `sink` |
+| `nvs.template.services` | `true` | uses the editor's own HTML, CSS and JavaScript support in the HTML of a `.nvs` file |
+| `nvs.template.format` | `true` | formats the HTML of a `.nvs` file with the editor's HTML formatter, after `nvs fmt` has formatted the Novis code |
+| `nvs.secrets.redact` | `true` | blurs each value in the code that is assigned to a `secret` variable |
+| `nvs.taint.mark` | `"off"` | with `declaration`, shows the symbol `◆` after the name of each local variable whose type is `tainted`. In this version, `sink` does the same as `declaration` |
 | `nvs.ast.enable` | `false` | whether the Explorer shows the **Novis AST** panel, and the command palette shows **Novis: Show AST** |
 | `nvs.lsp.debounce` | `150` | how many milliseconds the server waits after a keystroke before it checks the file again. `0` checks after every keystroke |
 | `nvs.highlighting.distinctNames` | `false` | gives class names and methods two different colours in `.nvs` files, and keeps your colour theme. On adds colour rules for the current theme to `editor.semanticTokenColorCustomizations` in your user settings. Off removes the rules you did not change |
-| `nvs.stubs.dir` | `""` | the directory the server writes the `Core` declaration files to, which Go to Definition on a `Core` name opens. Empty is a directory inside the extension's own storage, one per server version. A server that gets no directory from its editor writes to the `lsp` folder in the data folder |
+| `nvs.stubs.dir` | `""` | the folder for the files that show the declarations of `Core`. Go to Definition on a `Core` name opens one of them. Empty means a folder in the extension's own storage, one for each server version |
 | `nvs.debugViewer.openIn` | `"editor"` | where the debug viewer button opens the viewer. `editor` opens it in a panel of the editor, and `browser` opens it in your web browser |
 
-Changing `nvs.path` or `nvs.lsp.enable` restarts the server, since neither can reach one that is
-already running.
-
-The rest divide by who reads them. `nvs.secrets.redact`, `nvs.taint.mark`, `nvs.template.services`,
-`nvs.template.format`, `nvs.ast.enable`, `nvs.highlighting.distinctNames` and `nvs.debugViewer.openIn` are the client's own and take effect on the next redraw, request, save or click,
-and `nvs.lsp.trace.server` is read by the LSP client library off the id the server is started under.
-
-`nvs.check.scope`, `nvs.codeLens.enable`, `nvs.inlayHints.parameterNames` and `nvs.lsp.debounce` are
-read by the server. When you change one, the client sends the new values to the running server, and
-they apply at once. A new `nvs.check.scope` makes the server read the files of the new scope again. A
-new `nvs.inlayHints.parameterNames` makes the editor ask for its hints again. `nvs.stubs.dir` applies
-the next time the server starts, which **Novis: Restart Language Server** does.
+A change to `nvs.path` or `nvs.lsp.enable` restarts the server. A change to `nvs.stubs.dir` needs a
+restart that you do yourself, with **Novis: Restart Language Server**. Every other setting applies
+without a restart. After a change to `nvs.check.scope`, the server reads the files again.
 
 ## The commands it contributes
 
@@ -579,136 +578,132 @@ Every one is under the **Novis** category in the command palette.
 
 | Command | Title | What it does |
 |---|---|---|
-| `nvs.restartServer` | Restart Language Server | stops the server and starts it again, which is also what clicking the status item does |
-| `nvs.revealSecret` | Reveal Secret | uncovers the one concealed range under the cursor, in this window |
-| `nvs.hideSecrets` | Hide Secrets | conceals every range revealed in this window again |
+| `nvs.restartServer` | Restart Language Server | stops the server and starts it again |
+| `nvs.revealSecret` | Reveal Secret | shows the one hidden value under the cursor, in this window |
+| `nvs.hideSecrets` | Hide Secrets | hides every value again that you revealed in this window |
 | `nvs.convertToHtmlTemplate` | Convert to html template | applies the server's **Convert to html template** action at the cursor. It is also in the editor's context menu |
-| `nvs.checkWorkspace` | Check Workspace | indexes every `.nvs` file in the workspace once, and says how many files the index holds. `nvs.check.scope` keeps its value |
+| `nvs.checkWorkspace` | Check Workspace | reads every `.nvs` file in the workspace once, and says how many files it read. `nvs.check.scope` keeps its value |
 | `nvs.run` | Run File | starts the `nvs` task that checks the open file, then compiles and runs it |
 | `nvs.test` | Run Tests | starts the `nvs` task that runs the open file's `#[Test]` methods, or the `.nvst` cases under it |
 | `nvs.showAst` | Show AST | shows the open file's syntax tree, from `nvs ast --json`, in the editor's tree view. The panel and this command are off until you turn on `nvs.ast.enable` |
 | `nvs.viewProfile` | View Profile | opens a speedscope profile, such as one from `nvs run --profile=speedscope`, in a viewer inside the editor. The profile stays on your computer |
 | `nvs.useNovisTheme` | Use Novis Colour Theme | switches to **Novis Dark** or **Novis Light**, the one that matches your current theme's light or dark kind |
-| `nvs.downloadBinary` | Download nvs | installs the newest `nvs` release this extension can talk to. See below |
+| `nvs.downloadBinary` | Download nvs | installs the newest `nvs` release that works with this extension |
 | `nvs.openReleases` | Open Releases | opens the release page in the browser |
-| `nvs.openDebugViewer` | Open Debug Viewer | opens the debug viewer of `nvs debug` where `nvs.debugViewer.openIn` says. It is the pulse button in the title bar of a `.nvs` file, a `.nvst` file and `nvs.toml` |
+| `nvs.openDebugViewer` | Open Debug Viewer | opens the debug viewer of `nvs debug` where `nvs.debugViewer.openIn` says. It is the pulse button in the title bar of a `.nvs` file, a `.nvst` file and `nvs.toml`, and **Debug** in the status bar |
 | `nvs.openDebugViewerInBrowser` | Open Debug Viewer in Browser | opens the debug viewer in your web browser |
 
 ## Which binary answered, and which it refuses
 
-The status item on a Novis document names the server: starting, the version that is answering, or
-why nothing is. It is the editor's own language-status surface rather than a bar item of Novis's
-making, so it sits where every other language's does.
+While a `.nvs` file is open, the `{}` in the status bar of VS Code has an entry for Novis. The entry
+shows that the server is starting, or its version, or why no server runs. Click it to restart the
+server. When the extension found no `nvs` that works, a click downloads one.
 
-The client refuses a server outside its own `major.minor` series. It learns the version at
-`initialize`, because that is where a language server reports one and there is nowhere earlier to
-read it from; a binary from another series is stopped there and is never handed a document, a
-request or the editor's attention. The extension and `nvs` ship from one commit, so the versions
-agree unless a `nvs.path` points somewhere else on purpose.
+The extension and the server must have the same `major.minor` version. For example, extension `0.4.2`
+works with every `nvs` `0.4.x`. The extension stops a server with another version before it sends any
+of your code to it.
 
-The client looks for `nvs` in three places, in this order, and uses the first one that starts and
-passes the version check:
+The extension looks for `nvs` in three places, in this order:
 
-1. the file `nvs.path` names;
+1. the file that `nvs.path` names;
 2. `nvs` on `PATH`;
-3. the copy **Novis: Download nvs** installed.
+3. the copy that **Novis: Download nvs** installed.
 
-When the server is answering, the status item says which of the three it came from.
+It uses the first place that has a file. If that program does not start, or has the wrong version, the
+extension tries only the third place. So an old `nvs` in `nvs.path` hides a newer one on `PATH`. The
+entry says which of the three places the running server came from.
+
+The extension runs a copy of the file. So you can replace `nvs` while the editor is open, and the
+server then restarts with the new version.
 
 ## Installing nvs from the editor
 
-The extension does not include `nvs`. When none of the three places has one that answers, the status
-item says so, and clicking it starts the download. A message offers the same two commands:
+The extension does not include `nvs`. When it finds no `nvs` that works, it shows a message with two
+buttons. They run these commands:
 
 - **Novis: Download nvs** finds the newest release with the same `major.minor` version as the
   extension, and downloads the archive for this machine. It skips a release that GitHub marks as a
-  pre-release. It checks the archive against the
-  release's `SHA256SUMS` file before it unpacks anything. If the check fails, it keeps nothing and
-  names the file that failed. The binary goes into the extension's own storage, and the server
-  restarts on it.
+  pre-release. Before it unpacks the archive, it checks it against the release's `SHA256SUMS` file. If
+  the check fails, it keeps nothing and names the file that failed. The program goes into the
+  extension's own storage, and the server restarts with it.
 - **Novis: Open Releases** opens the release page. Use it to download `nvs` yourself, for example
   to verify the archive with `gh attestation verify`.
 
 Nothing is downloaded unless you run one of these commands. There is no check for updates. The
-installed copy is always the last of the three places, and it is never written into `nvs.path`. An
-`nvs` you install yourself later is used before it.
+downloaded copy is always the last of the three places, and the extension never writes its path into
+`nvs.path`. An `nvs` you install yourself later is used before it.
 
 ## Concealed values, on this side of the wire
 
-`nvs/redactions` decides the ranges; this client draws them. A `secretLiteral` range is blurred in
-place — a decoration and not an edit, so the buffer is still the file on disk byte for byte and the
-cursor, the selection and every edit address the real text.
+The editor blurs each value in the code that is assigned to a `secret` variable. The server decides
+which values these are. The name of the variable does not matter. The blur changes only what you see.
+The text of the file stays the same.
 
-There are three ways to uncover one range, and they differ in what they leave behind. Hovering it
-offers a **Reveal** link, and `nvs.revealSecret` does the same at the cursor; both stay uncovered
-until the editor closes or `nvs.hideSecrets` runs. **Putting the cursor inside a range also
-uncovers it, for exactly as long as the cursor is there** — moving out covers it again, and nothing
-records that it was open. Each way uncovers the one range: a second secret on the same line stays
-covered, the reveal is this window's and not the file's, and nothing is written down, so closing the
-editor ends it.
+There are three ways to see one value:
 
-The extension asks the server for these ranges with one `nvs/redactions` request per document at a
-time. When you type before the answer arrives, the extension sends one more request with the newest
-text after that answer.
+- Put the cursor inside it. The blur returns when you move the cursor out.
+- Hover it and click **Reveal**.
+- Put the cursor in it and run **Novis: Reveal Secret**.
+
+After **Reveal**, the value stays visible until you close the file or run **Novis: Hide Secrets**. An
+edit that moves the value to another place in the file also hides it again. Each way shows one value
+only, and only in this window. Nothing is saved, so the value is hidden again when you open the file
+the next time.
 
 ### What the concealment does not reach
 
-The blur is cosmetic, and this list is part of the decision rather than a caveat on it — a redaction
-trusted past its reach is worse than none.
+The blur protects against a person who looks at your screen. It does not protect the text itself. The
+real value is still visible or readable in these places:
 
-- **Workspace search results and quick-open previews** render matching lines outside any editor, so
-  no decoration applies to them.
-- **Diff and version-control views** can be decorated, but there is no type information for the
-  "before" side, so the old value of an edited secret is visible in the review of that edit.
-- **The minimap** renders from the buffer.
-- **Any other extension's** hover, lens or webview reads the document text directly.
-- **A copy of a concealed range copies the plaintext.** Nothing may intercept the clipboard.
-- **The file itself** is on disk, in the working tree, and in the history the moment it is
-  committed. Concealing a hardcoded credential does not make it less hardcoded.
+- **Before the server answers.** A file that you open shows its values until the first answer. When no
+  server runs, for example with `nvs.lsp.enable = false`, a file you open is never blurred. A blur that
+  is already there stays when the server stops.
+- **After a failed request.** When the server fails twice to say which values are secret, the Novis
+  entry in the status bar shows `secrets shown` and names the file.
+- **Other files.** Only a `.nvs` file on disk is blurred. A new file that you have not saved is not,
+  and neither is a `.nvst` file, a `.env` file or `nvs.toml`.
+- **Other variables.** A password that is assigned to a variable without `secret` is not blurred.
+- **Search results and the Quick Open preview.** They show the matching lines outside the editor.
+- **Diff and source control views.** The old value of a secret that you changed is visible there.
+- **The minimap.** It draws the text of the file.
+- **Other extensions.** They can read the text of the file, and show it in their own hovers and views.
+- **The clipboard.** When you copy a hidden value, the clipboard gets the real value.
+- **The file itself.** The value is in the file on disk and in every commit that has the file.
 
-The blur is also a weaker concealment than an opaque fill would be: the smear is a convolution, so a
-recording of the screen carries more of the value than a fill would, and a short, low-entropy secret
-keeps its shape.
+A blur is also weaker than a solid block of colour. In a recording of your screen, a person may be able
+to work out a short or simple value from its shape.
 
-A `taintedDeclaration` range is the opposite instruction and is never concealed — it is a name to
-mark, and only where `nvs.taint.mark` asks. The client conceals any range kind it does not recognise
-rather than showing it, so a server that grows a third kind cannot leak one through an older client.
+So do not write a real password in your code. Read it from the environment or from a secret file.
 
 ## Inside a template
 
-The half of a `.nvs` file that is markup is answered by the editor's own HTML service rather than by
-Novis. The boundaries are the server's — `nvs/regions` reports every run of inline HTML, and a
-`<?= … ?>` hole splits the markup around it into two runs rather than one span covering it — and the
-client forwards completion, hover, the colour picker and the linked ranges that rename a tag into
-them. Outside a region nothing is forwarded and Novis answers, which includes the first byte of the
-`<?` that closes one.
+A `.nvs` file can contain HTML outside the `<?nvs ?>` code. In that HTML, the editor's own HTML support
+gives you completion, hover texts and the colour picker. With VS Code's linked editing on, a change
+to an opening tag also changes its closing tag. Inside `<?nvs ?>` and `<?= ?>`, the answers come from
+Novis.
 
-`nvs.template.services` is `false` to turn all of it off, for a project with its own HTML tooling.
+Set `nvs.template.services` to `false` to turn off the HTML support, for example when you use another
+HTML extension. Emmet abbreviations and the check for HTML errors do not work in a `.nvs` file.
 
-**Formatting is `nvs fmt` first, then the editor's HTML formatter over the markup.** A format request
-runs `nvs fmt` over the whole buffer, asks `nvs/regions` where the markup in what it answered is, and
-hands the editor's own HTML formatter each chunk: the markup between a `?>` that ends its line and the
-`<?nvs` that reopens code, `<?= … ?>` holes included. A chunk's lines start at the indentation of its
-`?>` line — which `nvs fmt` has put at the depth of the block it sits in — so markup nests from the
-code around it, and the line holding the closing `<?nvs` starts there too. Nesting inside a chunk is
-the HTML formatter's, in `nvs fmt`'s four-space unit whatever the editor's `tabSize` says, so a chunk
-and the code around it agree on what a level is. A hole's bytes are Novis's and are never edited: a
-chunk whose layout would move one is left exactly as written, and `nvs fmt --check` passes over every
-file this pass formatted. `nvs.template.format` is `false` to leave the markup alone, and then a
-format request is `nvs fmt` and nothing else.
+**Format Document** formats a `.nvs` file in two steps:
 
-Novis has exactly one formatter of its own either way: the embedded services are not registered as
-formatters and the server declares no formatting provider. Two things the HTML service does for an
-`.html` file do not reach a region: Emmet abbreviation expansion, and HTML validation.
+1. `nvs fmt` formats the whole file. A file with a syntax error is not changed.
+2. The editor's HTML formatter formats each block of HTML. A block starts at the beginning of
+   the file or after a `?>` at the end of a line. It ends at the next `<?nvs`.
+
+Each block of HTML starts at the indentation of its `?>` line. The HTML inside is indented by four
+spaces for each level, as in `nvs fmt`, also when `tabSize` has another value. The code in a
+`<?= ... ?>` never changes. If the HTML formatter would change it, the block keeps the layout from
+`nvs fmt`. A file formatted this way also passes `nvs fmt --check`.
+
+Set `nvs.template.format` to `false` to run only `nvs fmt`.
 
 ## What it does not do
 
-No language logic, which is the rule the whole client is shaped by: no parser, no formatter and no
-table of what a construct means. What it may depend on is an allowlist, and a test enforces the list
-rather than a reviewer.
+The extension has no parser, type checker or formatter for Novis. `nvs` does that work, so another
+editor can use the same server.
 
-No UI of its own where the editor already has one. Server health is the language-status item.
-Coverage uses VS Code's own Testing API. A profile opens in a viewer that reads the open format.
-The debugger is VS Code's own debug view over `nvs dap`. The *Novis Tasks* view is a VS Code tree
-view that shows what `nvs dap` returns. None of them is a panel Novis builds and maintains.
-
+It uses the parts that VS Code already has where it can. Test coverage appears in the Testing view.
+Debugging uses the Run and Debug view, and the *Novis Tasks* view there shows the tasks of a stopped
+program. The **Novis AST** panel is an ordinary tree view. Only a profile and the debug viewer open in
+panels of their own.

@@ -1,18 +1,15 @@
 Writes one log record with a level, a message, and the file and line that wrote it. Inside a web
-request, the record also has the time and the request id. `fields` adds extra values as their own
-object, so a search for an order number finds every record about that order.
+request, the record also has the time and the request id. The values in `fields` are saved in the
+record under the key `fields`. So a search for an order number finds every record about that order.
 
-`[log] target` sets where records go. With no target, they go to standard error. For a server that
-runs as a service, they then go to `logs/nvs.log` in its data folder instead. A record is never part
-of the program's output or of a web response. `[log] format` is `"json"` in production and `"text"`
-in development.
+`[log] target` sets where records go. Without this setting, a server that runs as a service writes to
+`logs/nvs.log` in its data folder. Every other program writes to standard error. A record is never part
+of the program's output or of a web response. `[log] format` is `"json"` or `"text"`. The default is
+`"json"` in production and `"text"` in development.
 
-The message can contain text from outside, and that text cannot start a new record. In JSON, a line
-break in the message is written as `\n`, so a record is always one line. In the text format, it is
-written as the character `␊`. In both formats, other control characters are replaced by a visible
-character. For example, the escape character is written as `␛`. Only a tab is not replaced.
+The message can contain text from outside, and that text cannot start a new record. A line break is
+written as `\n` in JSON and as `␊` in the text format, so the message stays on one line.
 
-A `secret` value as the message does not compile.
+A call with a `secret` value as the message, such as a password, does not compile.
 
-**The examples below** write records with and without fields, show each kind of field value, and log
-the rows an import cannot read.
+**The examples below** write records with and without fields and show each kind of field value.

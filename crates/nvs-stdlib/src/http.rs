@@ -226,27 +226,31 @@ pub(crate) const CLASS: CoreClass = CoreClass {
 
 /// `Core\Http::allowUrl`'s reference card — `rule:core-api/reference-card`.
 const ALLOW_URL_DOC: MethodDoc = MethodDoc {
-    short: "Checks `$url` against the outbound policy. It checks the scheme, the `net.connect` \
-            grant and the addresses the host resolves to. The result contains the approved \
-            addresses.",
+    short: "Checks whether your program may send a request to `$url`. It checks the scheme, the \
+            host and the addresses of the host. `net.connect` is the `connect` line under \
+            `[capabilities.net]` in `nvs.toml`. It lists the allowed hosts. If it is not set, \
+            every public host is allowed.",
     params: &[ParamDoc {
         name: "url",
-        desc: "The URL to check. A `tainted` URL is allowed here. No other outbound call \
-               accepts one.",
+        desc: "The URL to check. A `tainted` URL comes from outside the program, such as from a \
+               request. It is allowed here. The methods of `Core\\Http\\Client` do not accept \
+               one.",
         shape: &[],
     }],
-    ret: "A `Core\\Http\\Target` with every address of the host that the policy approved. It has \
-          at most eight addresses, in the order the name lookup returned them. The client \
-          connects only to these addresses, so a second name lookup cannot change them.",
+    ret: "A `Core\\Http\\Target` with the checked addresses of the host. It has at most eight \
+          addresses, in the order the name lookup returned them. Give it to a method of \
+          `Core\\Http\\Client` in place of the URL. The request connects only to these \
+          addresses, so a second name lookup cannot change them.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
             desc: "The text is not a URL, its scheme is not `http`, `https`, `ws` or `wss`, or \
-                   it has no host. Or `net.connect` does not grant the host, or the host \
-                   resolves to no address. Or the host resolves to a loopback, private, \
-                   link-local or unspecified address that `net.internal` does not list. When \
-                   `net.internal` is not written, loopback is allowed on a command-line run and \
-                   in development mode.",
+                   it has no host. Or `net.connect` is set and does not list the host, or the \
+                   name lookup finds no address. Or the host has a loopback, private, \
+                   link-local or unspecified address that `net.internal` does not list. \
+                   `net.internal` is the `internal` line under `[capabilities.net]`. If it is \
+                   not set, loopback (`127.0.0.1`) is allowed on the command line and in \
+                   development mode.",
         },
         ErrorDoc {
             error: "TimeoutError",
@@ -2383,8 +2387,11 @@ macro_rules! connection_params {
     $($leading,)*
     ParamDoc {
         name: "connectTimeout",
-        desc: "How long the connection alone may take. This time is part of `deadline`, and is \
-               not added to it.",
+        desc: "The time limit for connecting to the server. The TLS handshake is not part of it. \
+               This time is part of `deadline`, and is not added to it. If it is not given, the \
+               runtime's `[http.client] connect_timeout` is used, and its default is `5s`. If \
+               the limit passes, the attempt fails. After the last attempt, the call throws an \
+               `IOError`.",
         shape: &[],
     },
     ParamDoc {
@@ -2394,19 +2401,20 @@ macro_rules! connection_params {
                reach the API it is for. A `tainted` value is not allowed. A name that is not a \
                valid header name throws a `RuntimeError`. So does a header that the runtime \
                controls: `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, \
-               `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer` or `Upgrade`. \
-               `Accept-Encoding` throws it too, except in a call to \
-                   `Core\\Http\\Client::openSocket`.",
+               `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer` or `Upgrade`. Only \
+               `Core\\Http\\Client::openSocket` allows the header `Accept-Encoding`. Every other \
+               method throws a `RuntimeError` for it.",
         shape: &[],
     },
     $($exchange,)*
     ParamDoc {
         name: "identity",
         desc: "The client certificate to send when the server asks for one. Create it with \
-               `Core\\Http\\Identity::read`. Nothing is sent to a server that does not ask. The \
-               runtime keeps connections open to reuse them for later calls. A call with an \
-               identity reuses only a connection opened with the same identity. A call without \
-               an identity reuses only a connection opened without one.",
+               `Core\\Http\\Identity::read`. Nothing is sent to a server that does not ask. \
+               After a request, the runtime can keep the connection open and reuse it for a later \
+               request. A request with an identity reuses only a connection opened with the same \
+               identity. A request without an identity reuses only a connection opened without \
+               one. A WebSocket always opens a new connection.",
         shape: &[],
     },
     ParamDoc {
@@ -2415,7 +2423,7 @@ macro_rules! connection_params {
                that starts with `-----BEGIN CERTIFICATE-----`. They replace the certificates in \
                `[tls.client] roots`. The URL's host must be in the `tls.anchors` grant. This \
                grant lists the hosts for which a call may choose the certificates to trust. If \
-               the host is not listed, the call throws an error before it connects.",
+               the host is not listed, the call throws a `LogicError` before it connects.",
         shape: &[],
     },
     ParamDoc {
@@ -2454,9 +2462,10 @@ macro_rules! connection_params {
         desc: "The IP address to connect to. The URL's host is not looked up in DNS. The \
                certificate is still checked against the URL's host. The host must be in the \
                `net.connect_to` grant. This grant lists the hosts whose address a call may \
-               choose. The rules of `net.internal` for private and loopback addresses are \
-                   the same as for an address from DNS. With a `Core\\Http\\Target` as the URL, this option \
-               throws an error. The target already has its approved addresses.",
+               choose. If the host is not listed, the call throws a `RuntimeError`. The rules of \
+               `net.internal` for private and loopback addresses are the same as for an address \
+               from DNS. With a `Core\\Http\\Target` as the URL, this option throws a \
+               `LogicError`. The target already has its approved addresses.",
         shape: &[],
     },
     $($trailing,)*
@@ -2476,16 +2485,20 @@ macro_rules! request_params {
         desc: "How many redirects to follow. If it is not given, the runtime's `[http.client] \
                max_redirects` is used, and its default is `0`. Each redirect is checked again, in \
                the same way as `$url`. A redirect to another host also needs a grant for that host \
-               if the call uses `tlsCa`, `tlsPin`, `tlsVerifyHost` or `tlsVerify`. The certificate \
-               of `identity` is not sent to another origin. An origin is the scheme, the host and \
-               the port of a URL.",
+               if the call uses `tlsCa`, `tlsPin`, `tlsVerifyHost` or `tlsVerify`. Without that \
+               grant, the call throws a `RuntimeError`. The certificate of `identity` is not sent \
+               to another origin. An origin is the scheme, the host and the port of a URL.",
         shape: &[],
     },
     ParamDoc {
         name: "retryAttempts",
         desc: "The total number of attempts, including the first. The default is `1`, which \
-               means no retry. `0` throws an error. All attempts share one deadline, and \
-               `retryBackoff` sets the wait between them.",
+               means no retry. `0` throws a `RuntimeError`. A retry follows a reply with status \
+               `429`, `502`, `503` or `504`. A retry also follows when the connection \
+               fails before the headers of the reply arrive. A certificate error and a reply that \
+               is not HTTP are not retried. If the last reply still has one of these statuses, the \
+               call returns it. All attempts share one deadline, and `retryBackoff` sets the wait \
+               between them.",
         shape: &[],
     },
     ParamDoc {
@@ -2493,7 +2506,8 @@ macro_rules! request_params {
         desc: "The base delay between retries. If it is not given, it is `100ms`. The delay \
                doubles after each retry: `100ms`, then `200ms`, then `400ms`. The real wait before \
                a retry is a random time up to that delay. This stops many clients from retrying \
-               at the same moment.",
+               at the same moment. If a `429` or `503` reply has a `Retry-After` header, the wait \
+               is the time in that header.",
         shape: &[],
     },
     ParamDoc {
@@ -2501,8 +2515,8 @@ macro_rules! request_params {
         desc: "A text that names this one request, such as an order number. It is sent as the \
                `Idempotency-Key` header, with the same value on every attempt. A server that \
                supports this header sees that the attempts are one request. It then makes the \
-               change only once. `post` and `patch` need this option when `retryAttempts` is \
-               given. You may also give it to `get`, `put`, `delete`, `head` and `request`.",
+               change only once. A `POST` or `PATCH` request with `retryAttempts` needs this \
+               option. For every other HTTP method it is optional.",
         shape: &[],
     },
     ParamDoc {
@@ -2520,9 +2534,10 @@ macro_rules! request_params {
     ParamDoc {
         name: "body",
         desc: "The bytes to send exactly as given, with the media type in `contentType`. It can \
-               also be a `Core\\Http\\Part`, which is a file or data with a file name. Only one of `json`, `form`, `body` and `multipart` may be given. A call that gives \
-               two of them does not compile. `get` and `head` send no body, so none of the four \
-               is allowed in a call to them.",
+               also be a `Core\\Http\\Part`, which is a file or data with a file name. Only one \
+               of `json`, `form`, `body` and `multipart` may be given. A call that gives two of \
+               them does not compile. A `GET` or `HEAD` request sends no body, so none of the \
+               four is allowed with it.",
         shape: &[],
     },
     ParamDoc {
@@ -2541,12 +2556,14 @@ macro_rules! request_params {
     ;
     ParamDoc {
         name: "redirectToHttp",
-        desc: "If it is `true`, a redirect from `https` to plain `http` may be followed. The \
-               redirect's host must also be in the `net.downgrade` grant. This grant lists the \
-               hosts that may be reached over plain `http` after such a redirect. If the option \
-               is not given, such a redirect throws an error. So a server cannot make your call \
-               stop using TLS by sending a redirect. This option does not affect a plain `http` URL that you \
-               request directly.",
+        desc: "If it is `true`, `followRedirects` can follow a redirect from `https` to plain \
+               `http`. The redirect's host must also be in the `net.downgrade` grant. This grant \
+               lists the hosts that may be reached over plain `http` after such a redirect. \
+               Without the option or the grant, the call throws a `RuntimeError` and does not \
+               follow the redirect. So a server cannot make your call stop using TLS by sending a \
+               redirect. If `followRedirects` is `0`, this option has no effect, and the redirect \
+               is returned as a `Response`. A plain `http` URL that you request directly does not \
+               need this option.",
         shape: &[],
     },
     $($trailing),*
@@ -2583,13 +2600,14 @@ macro_rules! url_settings {
     () => {
         " The file `nvs.toml` sets which hosts a program may call. `net.connect` is the \
          `connect` line under `[capabilities.net]`, and lists the allowed hosts. If it is not \
-         set, every public host is allowed. An address that is not on the public internet is \
-         allowed only if `net.internal` lists it. These addresses have four common kinds. A \
+         set, every public host is allowed. `net.internal` is the `internal` line in the same \
+         section. It lists the allowed addresses that are not on the public internet. There are \
+         four common kinds of such addresses. A \
          loopback address is this computer, such as `127.0.0.1`. A private address is in a local \
          network, such as `10.0.0.12`. A link-local address works only between directly \
          connected computers, such as `169.254.1.1`. The unspecified address is `0.0.0.0`, which \
          names no computer. If `net.internal` is not set, loopback is allowed on the command \
-         line and in development mode. The other kinds are then never allowed. Some options, \
+         line and in development mode, and the other kinds are not allowed. Some options, \
          such as `tlsCa`, need a grant. A grant is a list of hosts in `nvs.toml`. The program \
          may use the option only for a host in that list. For example, the grant `tls.anchors` \
          is the `anchors` line under `[capabilities.tls]`. The sections `[http.client]` and \
@@ -2669,10 +2687,11 @@ const PROTOCOLS_PARAM: ParamDoc = ParamDoc {
 /// The silence bound a socket carries — see [`SOCKET_PARAMS`].
 const SOCKET_IDLE_PARAM: ParamDoc = ParamDoc {
     name: "idle",
-    desc: "The longest time the socket may be silent in either direction. If it is not given, \
-           the runtime's `[http.client] idle` is used. There is no way to turn this limit off. \
-           If you set `ping`, a working server replies to each ping, and the reply counts as \
-           traffic. Then only a server that has stopped working reaches this limit.",
+    desc: "The longest time `receive` waits while the server sends nothing. After that, \
+           `receive` throws a `TimeoutError`. If the option is not given, the runtime's \
+           `[http.client] idle` is used. There is no way to turn this limit off. A ping or a \
+           reply to a ping starts the time again. So with a `ping` that is shorter than `idle`, \
+           only a server that has stopped working reaches this limit.",
     shape: &[],
 };
 
@@ -2710,26 +2729,29 @@ const PING_PARAM: ParamDoc = ParamDoc {
     name: "ping",
     desc: "How long the socket stays silent before it sends a ping. A ping is a small control \
            message, and a working server replies to it. Set `ping` to a shorter time than \
-           `idle`. Then `idle` closes only a connection that has stopped working. If this option is not given, the socket sends no ping. A ping \
-           from the server always gets a reply, because the WebSocket protocol requires it.",
+           `idle`. Then only a server that has stopped working reaches the `idle` limit. If this \
+           option is not given, the socket sends no ping. A ping from the server always gets a \
+           reply, because the WebSocket protocol requires it.",
     shape: &[],
 };
 
 /// The silence bound `openStream` carries — see [`STREAM_PARAMS`].
 const IDLE_PARAM: ParamDoc = ParamDoc {
     name: "idle",
-    desc: "The longest time the body may be silent after the status and headers arrive. If it \
-           is not given, the runtime's `[http.client] idle` is used. There is no way to turn \
-           this limit off.",
+    desc: "The longest time the server may send no part of the body, after the status and headers \
+           arrive. After that, the method that reads the body throws a `TimeoutError`. If the \
+           option is not given, the runtime's `[http.client] idle` is used. There is no way to \
+           turn this limit off.",
     shape: &[],
 };
 
 /// The lifetime bound `openStream` carries — see [`STREAM_PARAMS`].
 const MAX_DURATION_PARAM: ParamDoc = ParamDoc {
     name: "maximumDuration",
-    desc: "The longest time the whole body may take. This limit stops a server that sends one \
-           byte at a time, just often enough to pass the `idle` check. If it is not given, the \
-           runtime's `[http.client] max_duration` is used.",
+    desc: "The longest time the whole body may take. After that, the method that reads the body \
+           throws a `TimeoutError`. This limit stops a server that sends one byte at a time, just \
+           often enough to pass the `idle` check. If the option is not given, the runtime's \
+           `[http.client] max_duration` is used.",
     shape: &[],
 };
 
@@ -2749,11 +2771,13 @@ macro_rules! request_ret_tail {
     () => {
         " A `404` or a `500` is a normal reply, and this method returns it as a `Response`. No \
                    status code throws an error. A redirect past the number in \
-                   `followRedirects` is returned as a `Response` too. The method throws an \
-                   error when the server sends no reply, or when it follows a redirect to a \
-                   URL that is not allowed. For an `https` URL, the server's certificate \
-                   must be signed by an authority in `[tls.client] roots`. The options \
-                   `tlsCa`, `tlsPin` and `tlsVerify` change this check."
+                   `followRedirects` is returned as a `Response` too. Before that number, a \
+                   redirect to a URL that is not allowed throws a `RuntimeError`, and nothing \
+                   is sent to that URL. The method also throws an error when the server sends \
+                   no reply. For an `https` URL, the server's certificate must be signed by an \
+                   authority in `[tls.client] roots`, and it must name the URL's host. The \
+                   options `tlsCa`, `tlsPin`, `tlsVerifyHost` and `tlsVerify` change this \
+                   check."
     };
 }
 
@@ -2778,7 +2802,8 @@ macro_rules! request_errors {
         desc: concat!(concat!(
             "Before anything is sent, this error means that the call is not allowed. The URL \
              is not valid, its scheme is not `http` or `https`, or it has no host. Or \
-             `net.connect` is set and does not list the host. Or the host has a loopback, \
+             `net.connect` is set and does not list the host. Or `connectTo` is given and the \
+             `net.connect_to` grant does not list the host. Or the host has a loopback, \
              private, link-local or unspecified address that `net.internal` does not allow. Or a \
              `deadline`, `connectTimeout` or `retryBackoff` is not a positive duration. Or \
              `retryAttempts` is zero. Or a header value contains a control character, such as a \
@@ -2790,8 +2815,9 @@ macro_rules! request_errors {
              `https` server sent a certificate that does not verify against `[tls.client] \
              roots`, or against `tlsCa` when it is given. Or the certificate is not valid for \
              the host name. For these two certificate errors, the message names the setting that \
-             fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not \
-             HTTP.",
+             fixes it. Or a redirect points to a URL that is not allowed. Or the redirect \
+             needs `net.downgrade` or a TLS grant, and that grant does not list its host. Or \
+             the reply is not HTTP.",
             $($size)*
         ),
     },
@@ -2814,8 +2840,8 @@ const CALL_OPTION_ERROR: ErrorDoc = ErrorDoc {
     desc: "`tlsMinimumVersion` is not `\"1.2\"` or `\"1.3\"`, or it is lower than `[tls.client] \
            min_version`. Or the grant that a TLS option needs does not list the host. `tlsCa` \
            needs `tls.anchors`, `tlsPin` needs `tls.pin`, `tlsVerifyHost: false` needs \
-           `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. Or `connectTo` is given \
-           together with a `Core\\Http\\Target`. Nothing is sent.",
+           `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. Or `connectTo` is not an \
+           IP address, or it is given together with a `Core\\Http\\Target`. Nothing is sent.",
 };
 
 /// The `TimeoutError` text of every request member but `openStream`.
@@ -2934,10 +2960,10 @@ const HEAD_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Http\Client::request`'s reference card — `rule:core-api/reference-card`.
 const REQUEST_DOC: MethodDoc = MethodDoc {
-    short: "Sends a request with `$method` to `$url`, with a time limit. Use it when the HTTP \
-            method is chosen at run time. The methods `get`, `head`, `post`, `put`, `patch` and \
-            `delete` each send one fixed HTTP method. This method takes the same options as \
-            they do.",
+    short: "Sends a request with the HTTP method `$method` to `$url`, with a time limit. Use it \
+            when the program chooses the HTTP method while it runs. If the HTTP method is always \
+            the same, use `get`, `head`, `post`, `put`, `patch` or `delete`. All of them take the \
+            same options.",
     params: DYNAMIC_PARAMS,
     ret: REQUEST_RET,
     errors: DYNAMIC_ERRORS,
@@ -2966,7 +2992,8 @@ const OPEN_SOCKET_DOC: MethodDoc = MethodDoc {
     ret: "A `Core\\Http\\Socket` for the conversation. `receive()` returns the server's next \
           message as a `Core\\Socket\\Message`, the same class a server-side connection uses. \
           `send()` sends a text message, `sendBytes()` sends a binary message, and `close()` ends \
-          the conversation. The socket belongs to the task that opened it. When that task ends, the \
+          the conversation. The socket belongs to the task that opened it. A task is a request, a \
+          command, a job, or code started with `spawn`. When that task ends, the \
           socket is closed with close code `1001`, which means the client is going away. So the \
           socket never lives longer than its request, command or job.",
     errors: &[
@@ -2974,7 +3001,8 @@ const OPEN_SOCKET_DOC: MethodDoc = MethodDoc {
             error: "RuntimeError",
             desc: "Before anything is sent, this error means that the call is not allowed. The \
                URL is not valid, its scheme is not `ws` or `wss`, or it has no host. Or \
-               `net.connect` is set and does not list the host. Or the host has a loopback, \
+               `net.connect` is set and does not list the host. Or `connectTo` is given and the \
+               `net.connect_to` grant does not list the host. Or the host has a loopback, \
                private, link-local or unspecified address that `net.internal` does not allow. Or \
                a `deadline`, `connectTimeout`, `idle`, `maximumDuration`, `sendTimeout` or \
                `ping` is not a positive duration. Or a `protocols` entry is not one word. Or a \

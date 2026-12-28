@@ -8,14 +8,13 @@ You write the attribute's name between `<` and `>` in the call, such as
 `Core\Attributes::get<Cache>(Reports::monthly)`. Only attributes written as `#[Cache(…)]` match. Test
 the result against `null` before you read a field of it.
 
-The first argument says where to look. It is the name of a method without a call. `User::save` reads
-the attributes of the method `save`. `User::constructor` reads the attributes of the class `User`. For
-a property or a parameter, add its name as a second argument. Write that name as a string in quotes.
-If you pass a variable as the second argument, the result is `null`.
+The first argument is the name of a method without a call. `User::save` reads the attributes of the
+method `save`. `User::constructor` reads the attributes of the class `User`. For a property or a
+parameter, add its name as a second argument, as a string in quotes. With a variable there, the
+result is `null`.
 
 **Good to know:** if two attributes match, the call does not compile. Use `Core\Attributes::all` to
-get both. Novis reads the attributes while it compiles your program, so this costs nothing while the
-program runs.
+get both.
 
-**The examples below** read three attributes: the length limit of a parameter, the page size of a
-class, and the cache time of a method. When the attribute is missing, the program uses a default.
+**The examples below** read the length limit of a parameter, the page size of a class and the cache
+time of a method.

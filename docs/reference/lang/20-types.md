@@ -23,8 +23,8 @@ A value of another type does not compile, and neither does reading a variable be
 **Good to know:** a variable belongs to the whole function, not only to its block. So you can read a
 loop counter after the loop.
 
-**The examples below** show `var`, a written type, a loop counter read after its loop, and an order
-whose values all have a type. The last two do not compile.
+**The examples below** show `var`, a written type and a loop counter that is read after its loop.
+Examples 04 and 05 do not compile.
 
 A variable is declared once. Every later `$count = …` is an assignment and has no type. A value
 of another type does not compile: `$count = "two";` after `var $count = 1;` is the error `E0401`.
@@ -534,15 +534,18 @@ missing.
 then a grouped report that starts from an empty array. The last one shows how keys are numbered,
 and that an assigned array is a copy.
 
-An `array<T>` is an ordered table with `string` keys and values of the type `T`. Arrays can contain
-arrays to any depth, such as `array<array<int>>`. `array<mixed>` can contain values of any type.
+An `array<T>` is an ordered table with `string` keys and values of the type `T`. With two types, such
+as `array<Suit, int>`, the first is the type of the keys and the second is the type of the values.
+Arrays can contain arrays to any depth, such as `array<array<int>>`. `array<mixed>` can contain values
+of any type.
 
 An `int` key is the same key as its digits written as a string, so `$a[1]` and `$a["1"]` read one
 entry.
 
 In a `foreach` loop, the key of an `array<int>` is a `string`. The key of an `array<Suit, int>` is a
-case of `Suit`. When the keys can come from outside the program, the key is a `tainted string`. This
-is so for an `array<tainted string, int>`, and for every array with `tainted` or `mixed` values.
+case of `Suit`. When the keys can come from outside the program, the key is a `tainted string`, which
+is text your code must check before it uses it. This is so for an `array<tainted string, int>`, and
+for every array with `tainted` or `mixed` values.
 
 These types cannot be a key: `float`, `decimal`, `bool`, `null`, `bytes`, an array, an object, a
 function and a class reference. Each is the error `E0434`. An enum case as the key of an `array<int>`
@@ -555,8 +558,8 @@ throws a `RuntimeError`.
 Every value must have the type `T`. `array<int> $a = [1, "two"];` is the error `E0401`, and so is
 `$a[] = "x";`. Reading a key that does not exist throws a `RuntimeError`: `undefined array key`.
 
-Assigning an array to another variable copies it, the same as passing it to a function. A change through one variable is never seen
-through the other.
+Assigning an array to another variable copies it, the same as passing it to a function. A change to
+one of the two arrays does not change the other.
 
 An array has no string form: `echo $a` is the error `E0707`. `Core\Json::encode($a)` gives its text.
 `$a + $b` with two arrays is the error `E0467`. `Core\Arr::underlay($a, $b)` combines them and keeps
@@ -1041,9 +1044,9 @@ rows go to the table invoices
 
 `mixed` is the one type Novis does not check. A `mixed` variable can contain a value of any type.
 
-Input from outside the program has the type `mixed`: a query string, a form post, decoded JSON.
-Convert each value to the type you need with `as`. If that is not possible, `as` throws an error.
-`is` tests what the value is and does not convert it.
+Input whose type is not known has the type `mixed`, such as the result of `Core\Json::decode`. Convert
+each value to the type you need with `as`. If that is not possible, `as` throws an error. `is` tests
+the type of the value and does not convert it: `$m is int` is `true` or `false`.
 
 A `mixed` value is never converted to a narrower type for you. Passing one to a `string` parameter
 does not compile until you write `as string`.
@@ -1051,9 +1054,8 @@ does not compile until you write `as string`.
 **Good to know:** an operation on a `mixed` value is slower than on a declared type. Convert the
 value once, close to where it arrives.
 
-**The examples below** read a page number from a query string, describe each field of a decoded
-payload, and convert an order line. The last two use a `mixed` value directly and show the compile
-error.
+**The examples below** read a page number, describe each field of a decoded JSON document, and
+convert an order line. Example 04 uses `mixed` values directly. Example 05 does not compile.
 
 You can use a `mixed` value in arithmetic, as a condition, with `[]`, with `->`, with `.` and with
 `is` or `as`. Each operation checks the value while the program runs. If the value has the wrong
@@ -1064,21 +1066,24 @@ first: `($m as int) + 1`. An `int` and a `float` add as they do without `mixed`:
 
 `==` never converts a value. A `mixed` `"5"` is not equal to `5`.
 
-`.` joins a number or a string. An array with `.` throws a `RuntimeError`. `[]` on a value that is
-not an array throws a `RuntimeError`, and so does `->` for a field the object does not have.
+With `.`, you can join a `mixed` value to a string when the value is a number or a string. An array
+throws a `RuntimeError` there. `[]` on a value that is not an array throws a `RuntimeError`, and so
+does `->` for a field the object does not have.
 Calling a method on a value that is not an object throws a `LogicError`.
 
 A `mixed` value is never assigned to a narrower type without `as`. `int $i = $m;` is the error
 `E0401`, and so is a `mixed` argument for a `string` parameter.
 
-`$m as array<int>` gives an `array<tainted string, int>`, because the keys can come from outside the
-program. Assigning it to an `array<int>` variable is the error `E0401`.
+The keys of an array in a `mixed` value can come from outside the program. Such text is `tainted`:
+your code must check it before it uses it. So `$m as array<int>` gives an
+`array<tainted string, int>`, and assigning that to an `array<int>` variable is the error `E0401`.
+`Core\Arr::values($m as array<int>)` gives an `array<int>` with new keys that start at `0`.
 
 ## Example 01: read a page number out of a query string
 
 ```nvs
 <?nvs
-// Query parameters have the type `mixed`, because nothing has checked them yet.
+// Reads a page number and a page size from an array of `mixed` values.
 // `as ?uint` converts a value to a whole number. If that is not possible,
 // the result is `null`, and `??` gives the default value instead.
 
@@ -2021,20 +2026,23 @@ An alias name is written in PascalCase. `type user_id = uint;` is the error `E01
 An alias at the top level of a file can be used anywhere in that file, also above its declaration.
 An alias inside a method body or a block, such as an `if`, is the error `E0233`.
 
-An alias inside a class, interface or enum has no visibility. `public type Lines = …;` is the error
-`E0133`. Inside its class you write the short name. Everywhere else you write `Owner::Name`.
+You cannot write `public`, `protected` or `private` before an alias. `public type Lines = …;` is the
+error `E0133`. Inside its class you write the short name. Everywhere else you write the class name
+first, such as `Basket::Lines`.
 
 A child class does not inherit an alias. `Lines` in a child class of `Basket` is the error `E0303`.
 Write `Basket::Lines` there.
 
-An alias of a single class, interface or enum is the error `E0307`. `?Foo`, a union, an object
-shape and `array<Foo>` are allowed.
+An alias of a single class, interface or enum is the error `E0307`. `?Foo`, a union, `array<Foo>` and
+an object shape (a list of fields, such as `{ name: string }`) are allowed.
 
 An alias may use another alias, such as `type Ids = array<Id>;`. An alias that contains itself is
 the error `E0310`, such as `type Tree = array<Tree>;`. Use a class for a type that contains itself.
 
-The full type of an alias has at most 10,000 parts and 128 levels. An alias inside another alias is
-one level. A larger type is the error `E0348`. Use a class for a part of the type.
+Novis replaces each alias with its full type. That type may have at most 10,000 parts, such as the
+members of a union or the fields of a shape. Aliases may be inside other aliases up to 128 levels
+deep. A larger type is the error `E0348`. To make the type smaller, declare a class for some of its
+fields.
 
 Two declarations with the same name are the error `E0304`. This is also true for an alias and a
 class with the same name.
@@ -2745,8 +2753,8 @@ To read what a code means and how to fix it, run `nvs agent show <code>`.
 Changing a value into another type is written one way in Novis: `as`, followed by the type you want.
 
 A conversion gives a value of that type, or it throws an error. It never rounds, never drops a
-fraction, and never uses a zero or an empty string instead. With `as ?int`, the result is `null` where the plain form would throw. Add `??` to
-use a default value instead.
+fraction, and never uses a zero or an empty string instead. With `as ?int`, the result is `null` when
+the conversion is not possible. Add `??` to use a default value instead.
 
 `as` also checks an object against a shape, such as `as Point`. `as class<T>` turns a class name in a
 string into a class reference. Where a `class<T>` is expected, `Foo::class` needs no `as`.
@@ -2773,12 +2781,13 @@ Text converts to a number only when the whole text is one number. `" 42"`, `"42 
 `"1_000"` and `"12.0"` all throw when converted to `int`. `"+5" as int` is `5`. `"1e3" as float` is
 `1000`, and `".5"` and `"5."` are also valid `float` values. `"inf"` and `"NAN"` throw.
 
-A `float` converts to `decimal` at the value it prints as. `0.1 as decimal` is `0.1`, not a long
-binary fraction. A string converts to `decimal` the same way: `"1e3" as decimal` is `1000`.
+A `float` converts to the `decimal` that `echo` shows for it: `0.1 as decimal` is `0.1`. A string
+converts to `decimal` too: `"1e3" as decimal` is `1000`.
 
 `true as string` is `"1"`. `false as string` and `null as string` are `""`. A `bool` does not convert
-to a number. `$b as int` is the error `E0708`, so write `$b ? 1 : 0`. Any value converts to `bool`
-by the truthiness table: `"0"`, `""`, `0.0` and `null` are `false`.
+to a number. `$b as int` is the error `E0708`, so write `$b ? 1 : 0`. Any value converts to `bool`.
+`null`, `false`, a zero, `""`, `"0"`, empty `bytes` and an empty array give `false`. Every other value
+gives `true`.
 
 `string as bytes` always works. `bytes as string` throws a `RuntimeError` when the bytes are not
 valid UTF-8.
@@ -2786,17 +2795,18 @@ valid UTF-8.
 An enum case converts to `int` or `uint` and gives its number. `5 as Rank` throws a `RuntimeError`
 when no case of `Rank` has the number `5`. An enum case does not convert to `string`.
 
-A conversion between two types that has no rule is the error `E0708`, and the message names both
-types. An `array`, `bytes` and an enum case to `string` are three of them.
+Some types cannot be converted to each other at all. Such an `as` is the error `E0708`, and the
+message names both types. Examples are an `array` to `string`, an `int` to `bytes` and an enum case
+to `string`.
 
 A `mixed` value converts by the type of the value it contains. Text from a `mixed` value is
 tainted, which means it may come from outside the program: `$value as string` gives a
 `tainted string`. The keys of an array are tainted too: `$value as array<int>` gives an
 `array<tainted string, int>`.
 
-`array<T> as array<U>` checks each element. An element must already be a `U`, or be a number that
-widens to one, such as an `int` in an `array<float>`. The elements are not converted from text:
-`["1", "2"] as array<int>` throws a `RuntimeError`.
+`array<T> as array<U>` checks each element. An element must already be a `U`. The one exception is a
+whole number in a conversion to `array<float>`, which becomes a `float`. The elements are not
+converted from text: `["1", "2"] as array<int>` throws a `RuntimeError`.
 
 `?int as int` throws a `RuntimeError` when the value is `null`. `$object as Foo` throws a
 `RuntimeError` when the object is not a `Foo`.
@@ -2804,13 +2814,15 @@ widens to one, such as an `int` in an `array<float>`. The elements are not conve
 A value converts to a set of allowed values, such as `"read"|"write"`, only when it equals one of
 them. Otherwise it throws a `RuntimeError` that lists the allowed values.
 
-`as ?T` is not allowed where `as T` cannot fail. `$i as ?int` on an `int` is the error `E0709`. A
-class is not allowed either: `$o as ?Foo` is the error `E0473`, so use `$o is Foo`.
+`as ?T` gives `null` where `as T` throws an error. When `as T` cannot fail, `as ?T` is not allowed:
+`$i as ?int` on an `int` is the error `E0709`. You also cannot write a class after `as ?`, although
+`$o as Foo` can fail. `$o as ?Foo` is the error `E0473`, so use `$o is Foo`.
 
-Where a `class<T>` is expected, `Foo::class` is already a class reference and needs no `as`. A
-class name in a string always needs `as class<T>`.
+A `class<T>` is a class reference: a value that names the class `T` or a class under it. Where a
+`class<T>` is expected, `Foo::class` is already a class reference and needs no `as`. A class name in a
+string always needs `as class<T>`.
 
-`as class<T>` checks a class name written in the code while the program compiles. That is
+When you write the class name directly before `as class<T>`, the compiler checks it. That is
 `Foo::class` or a string literal such as `'Shop\Dog'`. A name that is not a class is the error
 `E0303`, and a class that is not a `T` is `E0708`. This is the same with `as ?class<T>`. Every
 other string, including a class constant, is checked while the program runs. `as class<T>` then
@@ -2820,9 +2832,9 @@ A class name in a string is always the full name with its namespace. No `namespa
 applies to it. Inside `namespace Shop`, `"Dog" as ?class<Animal>` is `null`, and
 `"Shop\Dog"` finds the class.
 
-A `class<Dog>` converts to `class<Animal>` without a check when `Dog` extends `Animal`. Back from
-`class<Animal>` to `class<Dog>`, the class it contains is checked, and the conversion throws a
-`RuntimeError` when that class is not a `Dog`.
+A `class<Dog>` converts to `class<Animal>` without a check when `Dog` extends `Animal`. The other
+direction is checked while the program runs. If a `class<Animal>` names a class that is not a `Dog`,
+converting it to `class<Dog>` throws a `RuntimeError`.
 
 ## Example 01: numbers out of text that came from outside
 
@@ -5137,29 +5149,27 @@ as a password or an API key.
 
 A string built from such a value with `.` or interpolation is tainted or secret too. When you pass
 tainted text to a `Core` method such as `Core\Str::upper`, the text it returns is tainted too. A method
-that reads from outside your program, such as from a request or a database, also returns tainted
-text. The return type in the method's documentation shows it. The compiler checks both words, so they
-do not make the program slower.
-
-The keys of an array can come from outside too. `array<tainted string, int>` is an array of numbers
-with such keys, and a loop over it gives each key as a `tainted string`.
+that reads from a request or a database also returns tainted text. The keys of an array can be
+tainted too, as in `array<tainted string, int>`.
 
 You cannot use a tainted string as a regular expression or a format template, or assign it to a plain
-`string` variable. The error
-names the method that makes the value safe there, such as `Core\IO::within` for a path. You cannot use a
-secret value in `echo`, an error message, a debug dump or `Core\Json::encode`. Such code does not
-compile.
+`string` variable. The error names the method that makes the value safe there, such as
+`Core\IO::within` for a path. You cannot use a secret value in `echo`, an error message, a debug dump
+or `Core\Json::encode`. Such code does not compile.
 
-`secret` can also go before `mixed`. To get a plain string from a secret one, call
-`Core\Secret::reveal($value, "reason")`. For `bytes`, call `Core\Secret::revealBytes`.
+To get a plain string from a secret one, call `Core\Secret::reveal($value, "reason")`. For `bytes`,
+call `Core\Secret::revealBytes`.
 
-Examples 04 to 07 show each kind of mistake, and none of them compiles. Example 09 shows an array
-with keys from outside.
+Examples 04 to 07 do not compile.
 
 You can write `tainted`, `secret` or both, in the order `secret tainted string`. They go before
 `string` and `bytes`, and `secret` also goes before `mixed`. `tainted int` and
 `tainted secret string` are syntax errors (`E0102`). You can use them on a parameter, a local
-variable, a property and a return type.
+variable, a property and a return type. The compiler checks both words, so they do not make the
+program slower.
+
+`array<tainted string, int>` is an array of numbers whose keys come from outside your program. A loop
+over it gives each key as a `tainted string`.
 
 A tainted string stays tainted through `.` and interpolation. It also stays tainted through every
 `Core` method that returns text built from it, such as `Core\Str::upper`, `trim` and `split`. A method that

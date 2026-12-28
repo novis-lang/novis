@@ -10,9 +10,8 @@ If you gave no fake result for a command, running it throws a `LogicError`. That
 list too. So a test can see every command the code tried to run. Reading the list does not clear
 it. Before the first `answerProcess` call, the list is empty.
 
-Code of a package can call `sentCli` only under `nvs test`. Otherwise it throws a `LogicError`. A
-package here is code that has its own line in the `[grants]` table of `package.toml`. That line says
-what the package may do.
+A package can call `sentCli` only under `nvs test`. Otherwise it throws a `LogicError`. A package is
+a namespace with its own line in the `[grants]` table of `package.toml`.
 
 **The examples below** show how to read the commands, and what the list has when a command has no
 fake result. The last one tests a deploy method that must stop after a failed step.

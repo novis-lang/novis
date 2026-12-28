@@ -6,13 +6,12 @@ with decimals. `%x` writes a number in hexadecimal, and `%%` writes one `%`.
 
 A placeholder can also set a width, such as `%8s`, which pads the value with spaces. It can also set
 a precision, which is a dot and a number. `%.2f` writes a number with two decimals. `%.3s` writes only
-the first three characters of a string. The width and the precision both count `"é"` as one character. `%2$s` uses the second value, so a template can use the
+the first three characters of a string. `%2$s` uses the second value, so a template can use the
 values in another order.
 
 When the template is written in the code, Novis checks it when the program compiles. Every
 placeholder needs a value, and every value must be used. A template built while the program runs
-throws a `LogicError` if it does not fit its values. The template must be trusted text, so a string
-from a user is not allowed.
+throws a `LogicError` if it does not fit its values. A template from a user is not allowed.
 
 `%f` always writes a `.` before the decimals. For a separator between thousands, use
 `Core\Math::format`.

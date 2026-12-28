@@ -3176,9 +3176,10 @@ const STATUS_DOC: MethodDoc = MethodDoc {
         desc: "The `Core\\Queue\\Id` that `push` returned. It identifies the job and its queue.",
         shape: &[],
     }],
-    ret: "A `Core\\Queue\\JobStatus`. Its `state()` is `Pending` while the job waits, and `Claimed` while a worker \
-                   runs it. It is `Succeeded` after the job ran, and `Dead` after the job used all \
-                   its attempts. It is also `Dead` at once after the job threw \
+    ret: "A `Core\\Queue\\JobStatus`. Its `state()` is `Pending` while the job waits, and \
+          `Claimed` while a worker (the part of the server that runs queued jobs) runs it. It is \
+          `Succeeded` after the job ran without an error, and `Dead` after its last attempt \
+          failed. It is also `Dead` at once after the job threw \
           `Core\\Queue\\GiveUp`, or a `Core\\Mail\\SendError` whose `$kind` is not `TryLater`. \
           It is `Cancelled` after `cancel` removed the waiting job. `nextRunAt()` and \
           `lastError()` say when a failed job tries again and why it failed.",
@@ -3198,8 +3199,8 @@ const STATUS_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Queue::cancel`'s reference card — `rule:core-api/reference-card`.
 const CANCEL_DOC: MethodDoc = MethodDoc {
-    short: "Removes one job from the queue if it is still waiting. A job that a worker already \
-            started keeps running, because `cancel` does not stop work in progress.",
+    short: "Removes one job from the queue if it is waiting. A job that a worker is running now \
+            keeps running, because `cancel` does not stop work in progress.",
     params: &[ParamDoc {
         name: "job",
         desc: "The `Core\\Queue\\Id` that `push` returned. It identifies the job and its queue.",
@@ -3394,7 +3395,8 @@ const JOBS_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Queue::retry`'s reference card — `rule:core-api/reference-card`.
 const RETRY_DOC: MethodDoc = MethodDoc {
-    short: "Moves one dead job back to the queue, so a worker runs it again. A dead job is a job \
+    short: "Moves one dead job back to the queue, so a worker (the part of the server that runs \
+            queued jobs) runs it again. A dead job is a job \
             that failed on every attempt, or that threw `Core\\Queue\\GiveUp`. A \
             `Core\\Mail\\SendError` whose `$kind` is not `TryLater` also makes a job dead. The \
             job keeps its id, its arguments and its errors. Its attempts start again at `0`, and \
@@ -3405,10 +3407,10 @@ const RETRY_DOC: MethodDoc = MethodDoc {
                listed.",
         shape: &[],
     }],
-    ret: "`true` if this call moved the job back. `false` if the job is not dead: it is still in \
-          the queue, an earlier `retry` moved it, or `delete` deleted it. If the job was pushed \
-          with a `key`, it has that key again. If another waiting job has the same key now, the \
-          job runs again without a key.",
+    ret: "`true` if this call moved the job back. `false` if no dead job has this id. For example, \
+          the job is still in the queue, an earlier `retry` moved it, or it was deleted. If the \
+          job was pushed with the option `key`, it has that key again. If another waiting job has \
+          the same key now, the job runs again without a key.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
@@ -3462,8 +3464,9 @@ const STATS_ATTEMPTS_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Queue\Stats::deadLettered`'s reference card — `rule:core-api/reference-card`.
 const STATS_DEAD_LETTERED_DOC: MethodDoc = MethodDoc {
-    short: "The number of jobs in the dead-letter table (the table of jobs that failed and do not \
-            run again). A job moves there after its last attempt, or at once after it threw \
+    short: "The number of jobs of this queue in the dead-letter table (the table of jobs that \
+            failed and do not run again). A job moves there when its last attempt fails, or at \
+            once after it threw \
             `Core\\Queue\\GiveUp`. A `Core\\Mail\\SendError` whose `$kind` is not `TryLater` also \
             moves it at once. These jobs did not finish, so this is a good number to alert on.",
     params: &[],
@@ -4033,8 +4036,9 @@ const STATE_DOC: EnumDoc = EnumDoc {
     cases: &[
         CaseDoc {
             name: "Pending",
-            desc: "The job waits for a worker. This includes jobs whose `runAt` time is still in \
-                   the future, and jobs that wait between two attempts.",
+            desc: "The job waits for a worker (the part of the server that runs queued jobs). This \
+                   includes jobs whose `runAt` time is still in the future, and jobs that wait \
+                   between two attempts.",
         },
         CaseDoc {
             name: "Claimed",
@@ -4044,23 +4048,24 @@ const STATE_DOC: EnumDoc = EnumDoc {
         },
         CaseDoc {
             name: "Succeeded",
-            desc: "The job ran to the end. A job can run more than once, so this means the work \
-                   happened at least once. It does not mean the work happened exactly once.",
+            desc: "The job ran without an error. A job can run more than once, so this means the \
+                   work happened at least once. It does not mean the work happened exactly once.",
         },
         CaseDoc {
             name: "Dead",
-            desc: "The job failed and does not run again. This happens after its last attempt, or \
-                   at once after it threw `Core\\Queue\\GiveUp`. A `Core\\Mail\\SendError` whose \
-                   `$kind` is not `TryLater` also makes the job `Dead` at once. The job is now in \
+            desc: "The job failed and does not run again. This happens when its last attempt \
+                   fails, or at once after it threw `Core\\Queue\\GiveUp`. A \
+                   `Core\\Mail\\SendError` whose `$kind` is not `TryLater` also makes the job \
+                   `Dead` at once. The job is now in \
                    the dead-letter table, which keeps its data and the errors of its \
                    newest 100 failed attempts. The job is deleted only when you call \
                    `Core\\Queue::purge` or `Core\\Queue::delete`.",
         },
         CaseDoc {
             name: "Cancelled",
-            desc: "`cancel` removed the job while it was still waiting, so no worker runs it. A job \
-                   that a worker already started never gets this state. `cancel` does not stop \
-                   work in progress.",
+            desc: "`cancel` removed the job while it was `Pending`, so no worker runs it. The job \
+                   may have had failed attempts before that. `cancel` does not change a job that \
+                   a worker is running.",
         },
     ],
 };

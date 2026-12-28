@@ -363,8 +363,8 @@ const REPLACE_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "pattern",
             desc: "A `Core\\Regex\\Pattern` from `Core\\Regex::compile`, or a pattern string with \
-                   no options. A `tainted` string (text from outside the program, \
-                   such as from a request) does not compile here.",
+                   no options. A call with a `tainted` string (text from outside the program, \
+                   such as from a request) does not compile.",
             shape: &[],
         },
         ParamDoc {
@@ -372,9 +372,10 @@ const REPLACE_DOC: MethodDoc = MethodDoc {
             desc: "The text that replaces each match. `$1` to `$99` insert a numbered group, and \
                    `${name}` inserts a named group. Write `${1}0` when a digit follows the \
                    group. `$$` is one `$`. A group the pattern does not have inserts nothing. \
-                   `\\1` is not a group. A `tainted` string does not compile here. To insert \
-                   text from outside, use `Core\\Regex::replaceWith`. There, a function \
-                   returns the text to insert.",
+                   `\\1` does not insert a group, and these two characters are written as they \
+                   are. A call with a `tainted` string does not compile. To insert text from \
+                   outside, use `Core\\Regex::replaceWith`. There, a function returns the text to \
+                   insert.",
             shape: &[],
         },
         ParamDoc {

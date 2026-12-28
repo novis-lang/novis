@@ -206,10 +206,11 @@ A file or folder passes the check when both of these are true:
 | | Windows | Linux and macOS |
 |---|---|---|
 | The owner is | the account that runs `nvs`, `Administrators`, a member of `Administrators`, or `SYSTEM` | the account that runs `nvs`, or `root` |
-| Nobody else can write | none of `Everyone`, `Authenticated Users`, `Users`, `Guests` and `ANONYMOUS LOGON` can write, delete, or change the permissions or the owner | the mode has no write bit for the group or for others |
+| Nobody else can write | no other account or group, such as `Everyone`, `Authenticated Users` or `Users`, can write, delete, or change the permissions or the owner | the mode has no write bit for the group or for others |
 
-An entry for one named account, for example your own, never fails the check. Only the groups in
-the table do.
+On Windows, a write right for one named account also fails the check. It passes only for the account
+that runs `nvs`, the owner, `Administrators`, a member of `Administrators`, `SYSTEM` and
+`TrustedInstaller`.
 
 This is what each command checks:
 
@@ -220,7 +221,8 @@ This is what each command checks:
 | `nvs run`, `nvs serve`, `nvs test`, `nvs build`, `nvs check`, `nvs lsp` | the data folder. For a folder that `--data` names, **also the folder that contains it** | one `warning:` line. The command runs without the data folder |
 | every command that compiles a program | the cache folder, **and the folder that contains it** | a `warning:` line when `file_cache_dir` is set. The program runs, and it is compiled again on every start |
 
-`nvs run`, `nvs check`, `nvs test` and `nvs config check` do not check the configuration files.
+`nvs run`, `nvs check` and `nvs test` do not check the configuration files. `nvs config check` checks
+them only with `--as <account>`, for the account you name.
 
 The check on the cache folder, and on a data folder that `--data` names, also looks at the folder
 one level up. That folder fails only when

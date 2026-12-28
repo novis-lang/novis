@@ -838,8 +838,8 @@ The Novis extension for VS Code runs `nvs debug list --json` to find the viewer 
 this once in each browser. The browser keeps a cookie, so it stays signed in for every `nvs debug`
 you run on this computer.
 
-Each running `nvs debug` belongs to one project folder. The command opens the one whose project folder
-is the current folder, or a folder that contains the current folder. When only one `nvs debug` runs,
+Each running `nvs debug` belongs to one project folder. The command looks for an `nvs debug` of the
+current folder, or of a folder above it, and opens that one. When only one `nvs debug` runs,
 the command opens that one. When several run and none is for this folder, the command prints their
 project folders. It then exits with status `1`. The command first sends a request to the viewer's
 address. It opens the viewer only when `nvs debug` answers.
@@ -849,9 +849,11 @@ contains the token, a long random text that signs a browser in. So do not share 
 
 On Linux, other user accounts can see the link that a browser is started with. So the command starts
 your browser with a link that has a code in place of the token. The code works once, within one
-minute, and only for your user account. When `[debug] url` is set or `nvs debug` runs in a container,
-`nvs debug` cannot check the user account. On Linux, the command then starts no browser. It prints
-the link with the token.
+minute, and only for your user account.
+
+In two cases, `nvs debug` cannot check the user account: it runs in a container, or `[debug] url` is
+set. That setting is the address of the viewer when it is behind a proxy or in a container. On Linux,
+the command then starts no browser. It prints the link with the token, and you open it yourself.
 
 | Option | What it does |
 |---|---|
@@ -1580,8 +1582,9 @@ file_cache_dir = "/var/cache/novis"   # where compiled programs are stored
 
 The directory and its parent directory must belong to the account that runs `nvs`. No other ordinary
 account may write to them. If a directory that you set fails this check, `nvs` prints one `warning:`
-line and compiles the program at every start. [Installing on a host](#tools-install) lists the
-permissions that pass.
+line and compiles the program at every start. After you repair the directory, run `nvs cache clear`,
+because another account may have changed files in it. [Installing on a host](#tools-install) lists
+the permissions that pass.
 
 # nvs cache
 

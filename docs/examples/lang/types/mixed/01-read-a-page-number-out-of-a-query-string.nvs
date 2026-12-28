@@ -1,5 +1,5 @@
 <?nvs
-// Query parameters have the type `mixed`, because nothing has checked them yet.
+// Reads a page number and a page size from an array of `mixed` values.
 // `as ?uint` converts a value to a whole number. If that is not possible,
 // the result is `null`, and `??` gives the default value instead.
 

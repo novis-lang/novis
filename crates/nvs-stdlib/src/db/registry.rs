@@ -2137,11 +2137,11 @@ pub(super) const CONNECT_DOC: MethodDoc = MethodDoc {
 /// value: [`SETTINGS`]' merged key list, in the order the ABI flattens it.
 pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
     short: "Opens a connection to a database server or a SQLite file that the program chooses \
-            while it runs. Use it when no `[db.<name>]` block can describe the database. For \
-            example, each customer has a separate database, and your main database stores the \
-            addresses. A capability is a permission that the server's configuration gives the \
-            program. A database server needs the `db.open` capability for its host. A host with \
-            a private address also needs `net.internal`. A SQLite file needs `fs.read`.",
+            while it runs. Use it when no `[db.<name>]` block in `nvs.toml` can describe the \
+            database. For example, each customer has a separate database, and your program chooses \
+            the right one for each request. A database server needs the `db.open` capability (a \
+            permission in `nvs.toml`) for its host. A host with a private address also needs \
+            `net.internal`. A SQLite file needs `fs.read`. Without `fs.write`, it opens read-only.",
     params: &[
         ParamDoc {
             name: "settings",
@@ -2257,7 +2257,7 @@ pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "shared",
             desc: "Whether this call may return the connection that an earlier call opened with \
-                   the same settings. `false` opens a separate connection.",
+                   the same settings. The default is `true`. `false` opens a separate connection.",
             shape: &[],
         },
     ],
@@ -2266,25 +2266,25 @@ pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "`db.open` does not grant the host, or the host's address is in a private range \
-                   that `net.internal` does not allow. It is also thrown when `user`, `database` \
-                   or `password` has more than 16 KiB, or when `path` starts with `file:`.",
+            desc: "The `db.open` capability does not list the host. Or the host's address is in a \
+                   private range that `net.internal` does not allow. It is also thrown when \
+                   `user`, `database` or `password` has more than 16 KiB, or when `path` starts \
+                   with `file:`.",
         },
         ErrorDoc {
             error: "LogicError",
             desc: "A TLS setting needs a capability that the configuration does not give for \
-                   this host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, \
-                   `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs \
-                   `tls.insecure`. It is also thrown when `tlsMinimumVersion` is not `\"1.2\"` or \
-                   `\"1.3\"`, or is lower than `[tls.client] min_version`. Nothing is connected.",
+                   this host. The description of each setting names its capability. It is also \
+                   thrown when `tlsMinimumVersion` is not `\"1.2\"` or `\"1.3\"`, or is lower than \
+                   the setting `[tls.client] min_version` in `nvs.toml`. Nothing is connected.",
         },
         ErrorDoc {
             error: "IOError",
             desc: "The host name does not resolve, or the connection, the TLS handshake or the \
-                   login failed. It is also thrown when the connection pool for \
-                   these settings is full and no connection became free in time. On a server, it \
-                   is also thrown when the request already has too many files, connections and \
-                   pipes open.",
+                   login failed. The server keeps a limited number of open connections for the \
+                   same settings. The error is also thrown when all of them stay busy for too \
+                   long. On a server, it is also thrown when the request already has too many \
+                   files, connections and pipes open.",
         },
     ],
 };

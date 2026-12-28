@@ -32,6 +32,13 @@ This is true for an anonymous object too, and for a class the parent also declar
 Without `arguments:`, `Core\Script::arguments()` returns `null`. A file cannot receive an object in `arguments:`. The
 spawn then throws `LogicError` in the parent.
 
+The value in `arguments:` may contain a class reference, such as `Dog::class`. The file then gets a
+reference to its own class with this name. If the file has no such class, `spawn script` throws
+`LogicError`. The file's result may contain a class reference too. Your program then gets its own
+class with that name. If your program has no such class, `ok` is `false`.
+
+A static method that you start with `spawn script` cannot return a `secret` value.
+
 A static method gets each entry of `arguments:` as the argument with the same name. Write `arguments:` as an
 array with string keys, such as `["n" => 5]`. Here an object can be passed. A method with parameters
 and no `arguments:` is `E0402`, and a key that names no parameter is `E0486`. When an entry is missing

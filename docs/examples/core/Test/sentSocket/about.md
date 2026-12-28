@@ -8,9 +8,8 @@ For a text message, `text()` returns the text and `bytes()` returns `null`. For 
 The list contains the messages of every fake WebSocket in the test. Reading it does not clear it.
 Before your program sends anything, the list is empty.
 
-Code of a package can call `sentSocket` only under `nvs test`. Otherwise it throws a `LogicError`. A
-package here is code that has its own line in the `[grants]` table of `package.toml`. That line says
-what the package may do.
+A package can call `sentSocket` only under `nvs test`. Otherwise it throws a `LogicError`. A package
+is a namespace with its own line in the `[grants]` table of `package.toml`.
 
 **The examples below** show how to read the sent messages and how to count them. The last one tests
 a chat client that joins a room.

@@ -368,10 +368,11 @@ pub(crate) const STORE_DOWN: ErrorDoc = ErrorDoc {
 /// The error every method that changes the session lists for a call where headers are sent.
 const HEAD_CLOSED: ErrorDoc = ErrorDoc {
     error: "LogicError",
-    desc: "The call is inside `Core\\Html::later` or `Core\\Task::runAfterResponse`. The response \
-           headers are already sent there, so the session cannot change. A call written \
-           directly in the callable does not compile. If the callable uses another function that \
-           makes the call, this error is thrown.",
+    desc: "The call runs inside a function that you passed to `Core\\Html::later` or \
+           `Core\\Task::runAfterResponse`. The response headers are already sent there, so the \
+           session cannot change. If you write the call directly in that function, it does not \
+           compile. If that function calls another function that makes the call, this error is \
+           thrown.",
 };
 
 /// `Core\Session::get`'s reference card — `rule:core-api/reference-card`.
@@ -413,7 +414,8 @@ const SET_VALUE: ParamDoc = ParamDoc {
     name: "value",
     desc: "The value to save: a string, a number, a bool, `null`, an array or an object. A \
            `tainted` value (text that came from the request) is not allowed here, so the call \
-           does not compile.",
+           does not compile. Compare the text with the values you allow, and save your own value, \
+           such as `'de'` for a language.",
     shape: &[],
 };
 
@@ -438,16 +440,16 @@ const SET_ERRORS: &[ErrorDoc] = &[
 const SET_SHORT_LIVED_DOC: MethodDoc = MethodDoc {
     short: "Saves a short-lived value under one key in the session of this request. Use it for \
             a login. The value is deleted when the browser closes, or when the visitor is \
-            inactive for `[session] short_lived`, which is 2 hours by default. A session \
-                   opened with `openWithIdentifier` has no cookie, so a closed browser does not \
-                   delete its values.",
+            inactive for `[session] short_lived`, which is 2 hours by default. With \
+            `openWithIdentifier`, your program opens a session without a cookie. A closed browser \
+            does not delete the values of such a session.",
     params: &[SET_KEY, SET_VALUE],
     ret: "Nothing. When the request ends, the keys it changed are saved to the store. If that \
           save fails, the visitor gets your error page with status `500`. With `backend = \
-          \"shared\"` in `[session]`, it fails for a session over about 8 MB or 32,764 keys. In \
-          a session with \
-                   a cookie, the first short-lived value also sends a second cookie. Its name is `[session] \
-          cookie` with `-short` added. Two requests that change different keys at the same time \
+          \"shared\"` in `[session]`, it fails for a session over about 8 MB or 32,764 keys. When \
+          you save the first short-lived value in a session with a cookie, the response also \
+          sends a second cookie. Its name is the name of the session cookie with `-short` at the \
+          end. Two requests that change different keys at the same time \
           keep both changes. If they change the same key, the value of the request that ends last is kept.",
     errors: SET_ERRORS,
 };

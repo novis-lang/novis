@@ -14,6 +14,3 @@ line break, is also a `_` in that name.
 **Good to know:** set any other response header before you call `createForDownload`. If the program
 stops before `finish`, the browser gets a file that is cut off and cannot be opened. The error log
 then names the download.
-
-**The examples below** send a visitor's files, choose the content from the query string, and show what the
-browser gets when the program stops early.

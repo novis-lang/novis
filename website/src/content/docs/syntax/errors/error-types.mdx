@@ -6,16 +6,16 @@ description: The classes an error can have, the properties every error has, and 
 import FeatureSection from '@components/FeatureSection.astro'
 import Snippet from '@components/Snippet.astro'
 
-Every error is an object of a class under `Throwable`. The list of classes is short and fixed.
-Each built-in failure throws one of them.
+Every error is an object of a class under `Throwable`. The table below lists the built-in classes. You
+can also write [your own error class](#your-own-error-class).
 
 <FeatureSection examples="lang/errors/the-throwable-tree" heading="The error classes" id="the-throwable-tree" />
 
 | Class | Extends | Thrown for |
 |---|---|---|
 | `Throwable` | | the top class. `catch (Throwable $e)` catches every error |
-| `LogicError` | `Throwable` | a bug in the program: a `match` with no arm, a wrong argument |
-| `RuntimeError` | `Throwable` | a problem outside the program: a missing key, a value that cannot be converted, a missing permission |
+| `LogicError` | `Throwable` | a bug in the program: a `match` where no arm matches the value, a wrong argument |
+| `RuntimeError` | `Throwable` | a problem outside the program: a missing key, text that is not a number in `as int`, a missing permission |
 | `IOError` | `RuntimeError` | a file, network or process failure |
 | `ParseError` | `RuntimeError` | input that does not have the expected format, such as bad JSON |
 | `TimeoutError` | `RuntimeError` | a time limit that passed |
@@ -37,9 +37,10 @@ class it expects.
 
 <FeatureSection examples="lang/errors/properties-not-accessors" heading="Properties" id="properties" />
 
-`Core\Db\DbError` also has `kind`, `sql` and `serverMessage`. `Core\Db\RolledBack` has `reason`, with
-the same text as `message`. Both are a `tainted string`. `Core\Ldap\LdapError` has
-`kind` and `code`. `Core\Mail\SendError` has `kind`, `retryAfter`, `code`, `status` and `rejected`.
+`Core\Db\DbError` also has `kind`, `sql` and `serverMessage`. `Core\Db\RolledBack` has `reason`, a
+`tainted string` with the same text as `message`. Tainted text can come from outside the program, so
+check it before you use it. `Core\Ldap\LdapError` has `kind` and `code`. `Core\Mail\SendError` has
+`kind`, `retryAfter`, `code`, `status` and `rejected`.
 Its `kind` is a `Core\Mail\SendError::Kind`: `TryLater`, `Rejected` or `Unknown`.
 
 <FeatureSection examples="lang/errors/constructing-and-subclassing" heading="Your own error class" id="your-own-error-class" />

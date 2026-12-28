@@ -1631,7 +1631,7 @@ const SCRIPT_ANSWERS_DOC: MethodDoc = MethodDoc {
         desc: "When the call runs in a server, such as in a request, a connection, a scheduled \
                task or a queued job. There is one exception for server code: a request that a \
                test sends with `Core\\Test::request` may call it. A package that calls it outside \
-               `nvs test` gets this error too. A package here is code that has its own line in \
+               `nvs test` gets this error too. A package here is a namespace with its own line in \
                the `[grants]` table of `package.toml`.",
     }],
 };
@@ -1679,8 +1679,8 @@ const REQUEST_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "captures",
             desc: "The values in `mount` for `{1}`, `{2}` and so on, in order. The path of a \
-                   mount in `nvs.toml` can have such parts, as in `/shops/{1}`. For that path \
-                   and `mount: \"/shops/acme\"`, this is `[\"acme\"]`. \
+                   mount in `nvs.toml` can have such parts, as in `/shops/{1}`. To test it for \
+                   the shop `acme`, give both `mount: \"/shops/acme\"` and `captures: [\"acme\"]`. \
                    `Core\\Request::mount()->captures()` returns this list. The default is an \
                    empty list. You need `mount` to give `captures`.",
             shape: &[],
@@ -1754,15 +1754,16 @@ const REQUEST_DOC: MethodDoc = MethodDoc {
             error: "LogicError",
             desc: "You give `captures` or `mountName`, and `mount` is `\"\"`. The call also throws \
                    when `captures` is not a list, which is an array with the keys 0, 1, 2 and so \
-                   on.",
+                   on. The call also throws when `clientIp` is not one IP address, or `scheme` is \
+                   not `\"http\"` or `\"https\"`. It also throws when a cookie has a `;` in its \
+                   name or value, or a `=` in its name.",
         },
         ErrorDoc {
             error: "RuntimeError",
             desc: "When the call runs outside `nvs test` and `nvs run`. The call also throws \
                    inside a request that `request` sent, because a request cannot send another \
-                   request. The error is also thrown when a name or a media type in `multipart` \
-                   has a `\"` or a control character, such as a line break. The names are the \
-                   field names and the file names.",
+                   request. The error is also thrown when a field name, a file name or a media \
+                   type in `multipart` has a `\"` or a control character, such as a line break.",
         },
     ],
 };
@@ -1862,9 +1863,9 @@ const RESPONSE_JSON_DOC: MethodDoc = MethodDoc {
     short: "Reads the body of the response as one JSON document and returns the decoded value.",
     params: &[ParamDoc {
         name: "maximumDepth",
-        desc: "How deep the document may nest. Each array or object adds one level, so `5` has \
-               depth 1 and `[5]` has depth 2. The default is 512, and the value must be from 1 \
-               to 1024.",
+        desc: "How deep the document may nest. A single value such as `5` has depth 1. Each array \
+               or object around it adds one level, so `[5]` has depth 2. The default is 512, and \
+               the value must be from 1 to 1024.",
         shape: &[],
     }],
     ret: "The decoded value, the same as `Core\\Json::decode` returns for the body. A JSON object \
@@ -1915,9 +1916,9 @@ const RESPONSE_JSON_AS_DOC: MethodDoc = MethodDoc {
             array with one object for each element.",
     params: &[ParamDoc {
         name: "maximumDepth",
-        desc: "How deep the document may nest. Each array or object adds one level, so `5` has \
-               depth 1 and `[5]` has depth 2. The default is 512, and the value must be from 1 \
-               to 1024.",
+        desc: "How deep the document may nest. A single value such as `5` has depth 1. Each array \
+               or object around it adds one level, so `[5]` has depth 2. The default is 512, and \
+               the value must be from 1 to 1024.",
         shape: &[],
     }],
     ret: "A new `T` with its properties read from the body, or one `T` for each element for an \
@@ -1953,7 +1954,7 @@ const RESPONSE_JSON_AS_DOC: MethodDoc = MethodDoc {
 /// `Core\Test::answerHttp`'s reference card — `rule:core-api/reference-card`.
 const ANSWER_HTTP_DOC: MethodDoc = MethodDoc {
     short: "Gives a fake reply for one URL that your program calls. After the first call to \
-            `answerHttp`, no `Core\\Http\\Client` call in this test connects to the network. Each \
+            `answerHttp`, `Core\\Http\\Client` makes no network connections. Each \
             call gets the fake reply for its URL. A call to a URL with no fake reply throws a \
             `LogicError`.",
     params: &[
@@ -2010,8 +2011,9 @@ const ANSWER_HTTP_DOC: MethodDoc = MethodDoc {
         desc: "The call gives both `json` and `body`, which are two ways to write one body. It is \
                also thrown when the status is not from `100` to `999`, and when a `tls` session is \
                given for an `http://` URL. A package that calls it outside `nvs test` gets this \
-               error too. A package here is code that has its own line in the `[grants]` table of \
-               `package.toml`. The error is also thrown for a call in a server, such as in a request, a \
+               error too. A package here is a namespace with its own line in the `[grants]` table \
+               of `package.toml`. The error is also thrown for a call in a server, such as in a \
+                   request, a connection, a \
                    scheduled task or a queued job. There is one exception for server code: a \
                    request that a test sends with `Core\\Test::request` may call it.",
     }],
@@ -2079,17 +2081,18 @@ const TLS_SESSION_DOC: MethodDoc = MethodDoc {
                too. It is also thrown when the call runs in a server, such as in a request, a \
                connection, a scheduled task or a queued job. There is one exception: a request \
                that a test sends with `Core\\Test::request` may call it. A package that calls it \
-               outside `nvs test` gets this error too. A package here is code that has its own \
-               line in the `[grants]` table of `package.toml`. Outside `nvs test`, the error is also \
-               thrown when you pass `Core\\Test::tlsSession` as a callable and it is called.",
+               outside `nvs test` gets this error too. A package here is a namespace with its own \
+               line in the `[grants]` table of `package.toml`. Your own program can call \
+               `tlsSession` directly outside `nvs test`. If it saves `Core\\Test::tlsSession` in a \
+               variable and calls that variable, the call throws this error.",
     }],
 };
 
 /// The error of a `sent*` member that a package calls ([`from_the_application`]).
 const PACKAGE_CALL: ErrorDoc = ErrorDoc {
     error: "LogicError",
-    desc: "A package calls it outside `nvs test`. A package here is code that has its own line in \
-           the `[grants]` table of `package.toml`.",
+    desc: "A package calls it outside `nvs test`. A package here is a namespace with its own line \
+           in the `[grants]` table of `package.toml`.",
 };
 
 /// `Core\Test::sentHttp`'s reference card — `rule:core-api/reference-card`.
@@ -2108,11 +2111,11 @@ const SENT_HTTP_DOC: MethodDoc = MethodDoc {
 /// `Core\Test::answerSocket`'s reference card — `rule:core-api/reference-card`.
 const ANSWER_SOCKET_DOC: MethodDoc = MethodDoc {
     short: "Sets a fake WebSocket server for one URL, or for every URL that starts with the \
-                   same text. After the first call, no \
-            `Core\\Http\\Client` call in this test connects to the network. \
-            The fake server is called the peer. A socket your program opens to a matching URL \
-            connects to it. The socket receives the peer's messages in order, and then the peer \
-            closes it.",
+                   same text. The fake server is called the peer. A socket your program opens to \
+            a matching URL connects to it. The socket receives the peer's messages in order, and \
+            then the peer closes it. After the first call, `Core\\Http\\Client` makes no network \
+            connections. A socket to a URL with no peer throws a `LogicError`, and so does an \
+            HTTP request to a URL with no fake reply from `Core\\Test::answerHttp`.",
     params: &[
         ParamDoc {
             name: "url",
@@ -2125,9 +2128,9 @@ const ANSWER_SOCKET_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "frames",
-            desc: "The messages the peer sends, in order. Each message is one frame. A `string` \
+            desc: "The messages the peer sends, in order. A `string` \
                    is a text message, and `bytes` is a binary message. The socket's `send` and \
-                   `sendBytes` methods write the same two kinds. After the last frame, \
+                   `sendBytes` methods write the same two kinds. After the last message, \
                    `receive` returns `null`, which means the peer closed the socket.",
             shape: &[],
         },
@@ -2141,8 +2144,8 @@ const ANSWER_SOCKET_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "Nothing. Each call adds a peer for its URL. Every socket opened to that URL \
-                   receives all of the peer's frames, from the first one. A second call with the \
+    ret: "Nothing. Every socket opened to the URL \
+                   receives all of the peer's messages, from the first one. A second call with the \
                    same URL replaces the first peer. When a socket matches an exact URL and a \
                    prefix, it gets the peer of the exact URL. When it matches several prefixes, it \
                    gets the peer of the longest one.",
@@ -2151,7 +2154,7 @@ const ANSWER_SOCKET_DOC: MethodDoc = MethodDoc {
         desc: "When the call runs in a server, such as in a request, a connection, a scheduled \
                task or a queued job. There is one exception for server code: a request that a \
                test sends with `Core\\Test::request` may call it. A package that calls it outside \
-               `nvs test` gets this error too. A package here is code that has its own line in \
+               `nvs test` gets this error too. A package here is a namespace with its own line in \
                the `[grants]` table of `package.toml`.",
     }],
 };

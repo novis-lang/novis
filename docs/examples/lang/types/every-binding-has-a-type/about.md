@@ -13,5 +13,5 @@ A value of another type does not compile, and neither does reading a variable be
 **Good to know:** a variable belongs to the whole function, not only to its block. So you can read a
 loop counter after the loop.
 
-**The examples below** show `var`, a written type, a loop counter read after its loop, and an order
-whose values all have a type. The last two do not compile.
+**The examples below** show `var`, a written type and a loop counter that is read after its loop.
+Examples 04 and 05 do not compile.

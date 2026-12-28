@@ -249,36 +249,38 @@ pub(crate) const CLASS: CoreClass = CoreClass {
 
 /// `Core\Ldap::connect`'s reference card — `rule:core-api/reference-card`.
 const CONNECT_DOC: MethodDoc = MethodDoc {
-    short: "Opens the directory named by an `[ldap.<name>]` block in `nvs.toml`. A second call \
-            with the same name in one request returns the same connection. Needs the \
-            `ldap.connect` capability for that name.",
+    short: "Connects to the LDAP directory of the `[ldap.<name>]` block in `nvs.toml`. An LDAP \
+            directory is a server that has the users and groups of an organization, such as \
+            Active Directory. A second call with the same name in one request returns the same \
+            connection. It needs the `ldap.connect` capability (a permission in `nvs.toml`) for \
+            that name.",
     params: &[ParamDoc {
         name: "name",
         desc: "The block to open: `\"corp\"` is `[ldap.corp]`.",
         shape: &[],
     }],
-    ret: "A `Core\\Ldap\\Connection`, logged in as the block's `user`. After the request, the \
-          server can keep it open and use it again for a later request. With `pool = false` in \
-          the block, it is closed when the request ends.",
+    ret: "A `Core\\Ldap\\Connection`, logged in as the block's `user`. After the request, Novis \
+          can keep it open and use it again for a later request. With `pool = false` in the \
+          block, it is closed when the request ends.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "`ldap.connect` does not grant `$name`, or no `[ldap.<name>]` block has that \
-                   name.",
+            desc: "The `ldap.connect` capability does not list `$name`, or no `[ldap.<name>]` \
+                   block has that name.",
         },
         ErrorDoc {
             error: "IOError",
             desc: "Too many connections of this block are open, and none became free in time. The \
                    call waits for `pool.acquire` or for `timeout` in the block, whichever is \
-                   shorter. `pool.max` in the block sets how many connections each processor core \
-                   of the server may have open.",
+                   shorter. `pool.max` in the block sets how many connections Novis may have \
+                   open for each CPU core.",
         },
         ErrorDoc {
             error: "Core\\Ldap\\LdapError",
-            desc: "No URL in the block responded, or the server did not accept the block's user \
-                   and password. It is also thrown when the block has `tls = \"none\"` and \
-                   `ldap.cleartext` does not grant the host of an `ldap://` URL. `$kind` says \
-                   why, and for the last case it is `EncryptionRequired`.",
+            desc: "No URL in the block responded, or the LDAP server did not accept the block's \
+                   user and password. It is also thrown when the block has `tls = \"none\"` and an \
+                   `ldap://` URL whose host is not listed in `[capabilities.ldap] cleartext`. \
+                   `$kind` says why, and for the last case it is `EncryptionRequired`.",
         },
     ],
 };

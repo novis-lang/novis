@@ -1,14 +1,16 @@
 Gives every file and folder below one folder of a server, one at a time, in a `foreach` loop.
 
-Each item is a `Core\FileTransfer\Entry`. A folder comes first, then everything in it, and the items
-of one folder come in name order. `relativePath()` gives the path below the folder you started at.
-An empty string starts at the block's `root`. Each step of the loop reads at most one folder, so a
-large tree is not read into memory at once.
+You pass the start folder. It is relative to the `root` of the `[file_transfer.<name>]` block in
+`nvs.toml`, and an empty string is the `root` itself. Each step of the loop reads at most one folder,
+so a large tree is not read into memory at once.
 
-`walk` works the same way over SFTP, FTPS, FTP and a `directory` block (a folder on disk that
-replaces the server). A link is given as one item. The walk does not list what is in the link's target.
-It does not give `.`, `..` or a name that contains `/`.
+Each item is a `Core\FileTransfer\Entry`. Its method `relativePath()` gives the path below the start
+folder. The loop gives a folder first and then everything in it. The items of one folder come in name
+order. The loop does not give `.`, `..` or a name that contains `/`.
 
-**Good to know:** a folder more than 64 levels below the start folder throws an `IOError`. A folder that is deleted
-while the loop runs also throws an `IOError`, when the loop reaches it. An FTPS server must end the
-list of each folder with the TLS message `close_notify`. Without it, the walk throws an `IOError`.
+A symbolic link (a name that points to another file or folder) is one item. The loop does not read
+the folder it points to.
+
+**Good to know:** the loop throws an `IOError` when it reaches a folder that no longer exists, or one
+more than 64 levels below the start folder. An FTPS server must end each list with the TLS message
+`close_notify`. Without it, the loop also throws an `IOError`.
