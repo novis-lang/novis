@@ -2173,6 +2173,13 @@ Two older fixes, moved here from the handoff:
 - **The header lists, the texts and the body of a request of `wasi:http` ask the memory limit for what they take** (`block`, `copied` and `copied_text`, `crates/nvs-ext/src/wasi/http.rs`).
 - **The output of a child script asks the memory limit before `await` joins it** (2cc4c57798).
 - **The files that an extension opens count in its request's share of the descriptors** (`Budget::claim_file`, `WeakSafepointView::claim_handle`). The test of the guest was red without the claim, with 64 files open. All tests of `crates/nvs-ext/tests/files.rs`, the test of the share in `extensions.rs` and clippy are green. No other test ran. `bun nv site --check changes` is still red for older entries, and no line names the new one.
+- A walk over an open file takes a place in its request's share of the descriptors (e245df7d5e, `Ctx::claim_handle`, `FileSource`).
+- `unset($a[$key])` on a shared array asks the memory limit for its copy (9aefd6847e, `NvsArray::unset`). A refused one leaves the entry.
+- A list of a query, `a[]&a[]`, asks before it grows (dd29ce24c7, `insert`, `crates/nvs-stdlib/src/uri.rs`). It went 3 MB past a small limit. It may still pass the limit by its old block while the entries move, 1 MB in the test.
+- A sweep of the session file that fails does not fail the stored write before it (`swept`, `crates/nvs-stdlib/src/session/sqlite.rs`). It is no hole. The failure is not logged.
+- **The usage page of a command and the stop of a debugger copy only the start of a long message.** `parse_each` (`crates/nvs-stdlib/src/command.rs`) and `throw_stops` (`crates/nvs-host/src/debug.rs`) use `Ctx::pending_report`. It is no hole: only the program's own class writes such a message there. The tests of `command.rs` and clippy are green. No test covers the debugger's part, and no test of `nvs-host` ran.
+- **The end of a request that threw copies only the start of a long message for its report.** `Ctx::has_pending` and `Ctx::pending_report` are new.
+- **A long program name, the start folder of a walk and the paths of `Core\Zip::extract` and `createForFile` are refused before a copy.** One case may be red: the error of a relative path of `createForFile` names the written path now.
 
 ## Handoff
 
@@ -2180,14 +2187,13 @@ Two older fixes, moved here from the handoff:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **No confirmed hole is open.** The last session fixed three holes and one bug. Each new test was red first and is green, and clippy is green. No other test ran.
-  - A walk over an open file takes a place in its request's share of the descriptors (e245df7d5e, `Ctx::claim_handle`, `FileSource`).
-  - `unset($a[$key])` on a shared array asks the memory limit for its copy (9aefd6847e, `NvsArray::unset`). A refused one leaves the entry.
-  - A list of a query, `a[]&a[]`, asks before it grows (dd29ce24c7, `insert`, `crates/nvs-stdlib/src/uri.rs`). It went 3 MB past a small limit. It may still pass the limit by its old block while the entries move, 1 MB in the test.
-  - A sweep of the session file that fails does not fail the stored write before it (`swept`, `crates/nvs-stdlib/src/session/sqlite.rs`). It is no hole. The failure is not logged.
-- **The usage page of a command and the stop of a debugger copy only the start of a long message.** `parse_each` (`crates/nvs-stdlib/src/command.rs`) and `throw_stops` (`crates/nvs-host/src/debug.rs`) use `Ctx::pending_report`. It is no hole: only the program's own class writes such a message there. The tests of `command.rs` and clippy are green. No test covers the debugger's part, and no test of `nvs-host` ran.
-- **The end of a request that threw copies only the start of a long message for its report.** `Ctx::has_pending` and `Ctx::pending_report` are new.
-- **A long program name, the start folder of a walk and the paths of `Core\Zip::extract` and `createForFile` are refused before a copy.** One case may be red: the error of a relative path of `createForFile` names the written path now.
+- **The last session fixed three holes of one cause, an array or a collection that grows with no ask.** Its four new tests were red first and are green, and clippy is green. No other test ran.
+  - `Core\Arr::append` near the last integer key and `Core\Arr::column` with `indexBy` went 3 MB past a small limit (`append_borrowed_or_refuse`).
+  - `Core\ObjectMap::set` of a key that is there copied the store that a `clone` shares (`NvsArray::overwrite`). It hands the value back at a refusal now.
+  - A `clone` of a collection of revocable objects made one membership per object (`revoke::link`). A refused one is left out.
+  - Two bugs beside them: an append whose key string was refused lost the value it replaced, and `vacate` renamed onto a key that a refused `unset` had left. Both panicked on a debug build alone.
+  - Not run after it: the older tests of `array.rs`, `revoke.rs`, `heap.rs`, `objset.rs`, `objmap.rs` and `arr.rs` and the fuzz target `runtime_arrays`. None is known to be red. `bun nv site --check changes` is still red, and no line names the new entry.
+- **No confirmed hole is open, and one suspect is new.** It is the first item of `### Next`. The session before fixed three holes and one bug.
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls, and again with the read buffer of 16 KiB (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`).
 - **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`, `crates/nvs-ext/src/section.rs`).
 
@@ -2209,15 +2215,20 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the first item, which has the cause of the last two holes. Then *What is left of what the readers reported and nobody ran*.
+**Take first:** the first item. Then *What is left of what the readers reported and nobody ran*.
 
-- [ ] **An array that is copied or grows with no ask.** Start at `crates/nvs-stdlib/src/arr.rs:3267`. `NvsArray::try_append` asks nothing itself, and its callers must.
-  - Not read: whether each caller of `append_borrowed_or_refuse` (`arr.rs:3267`) asks first. The session saw only its body. `most_past_the_limit` with `Core\Arr::append` on a shared and on a sole array would show it.
+- [ ] **The table of compared object pairs grows with no ask.** Start at `SeenPairs::add` (`crates/nvs-runtime/src/object.rs:9097`).
+  - One `Explore` reported it: `same_shape` puts each pair of objects into a set and a list, and reads the time limit alone. The session did not read it, and nothing was run. Test it red first with `most_past_the_limit_in`.
+  - Two more of its report, not read by the session: the callers of `NvsArray::keys` (`crates/nvs-runtime/src/array.rs`), which copies each key, and `ValueIndex::enter` (`array/value_index.rs:385`), whose list grows only at a 64-bit collision. The collector (`object.rs:4889`) has its own reserve.
+  - It searched by text and did not read `abi.rs`, `record.rs`, `string.rs`, `sequence.rs` and `beneath.rs`.
+- [x] **An array that is copied or grows with no ask.** Fixed, as `### State` says. The session read each caller of `make_unique`, and nobody doubted it.
+  - Each other public writer asks, or its callers in `arr.rs` check `is_sole` first. `rename` runs only after an `unset` that made the store sole. `store::edit` asks nothing itself, and its doc says so now.
+  - `nvs_object_clone` has no ask for the object itself, which has a fixed size. By reading, the next poll bounds a loop of them.
+  - A refused removal from a map that shares its key store alone may take the value and leave the key (`remove_pair`, `objmap.rs`). By reading, the request is over then.
+  - What earlier sessions read:
+
   - The other callers were read. `branch` (`uri.rs`), `nvs_array_append` and `nvs_array_spread` ask first. The caller in `nvs-fuzz-checks` is no request's.
-  - One way to end the cause: `try_append` asks itself, and gives a refused value back as another error.
-  - Read by the session, for `make_unique`: the callers of `rewrite_values`, `rekey`, `keep_window` and `keep_by_mask` in `arr.rs` check `is_sole` first, except two calls of `keep_append_index_of` (`arr.rs:3948`, `:3967`), which were not read. `replace_window` and `prepend` ask. The stores of the collections go through `store::edit`, whose doc says that it asks. Its body was not read.
-  - No `Explore` searched for the two causes, an array with no ask and a reader with a second descriptor on a new path. Nobody doubted the session's reading.
-  - `nvs_object_clone` (`crates/nvs-runtime/src/object.rs:6376`) was not read for an ask. One object has a fixed size.
+  - No `Explore` searched for a reader with a second descriptor on a new path.
 - [x] **A walk over an open file has a descriptor that nobody counts.** Fixed in e245df7d5e.
   - An `Explore` searched for the cause before the fix and found no more in the other readers. Its report says that an upload has no file, which no session checked. It did not open the pools, `cache/redis.rs`, `mail/smtp.rs` or `nvs-host`.
   - The pool of `[ldap]` counts after it opens, and its `max` bounds it. An SQLite connection counts as one, and may have up to three files open.
@@ -2343,7 +2354,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - For the table of cookies: the second search for the cause, by one `Explore`, named no other table of a client's head outside `grouped_fields` and the line list of the head. Nobody doubted it, and it read the code by text search alone.
   - `grouped_fields` (`request.rs:2416`) is bounded by the size of the request's head, and `inherited` (`xml.rs:3202`) by the node it reads. Neither was run. A reader called `imap/directory.rs:309` and `zip/write.rs:404` safe.
   - Not searched: `Vec::with_capacity` with no ask outside `arr.rs` and `random.rs`, and hash tables in the other crates.
-  - `make_unique` (`array.rs`) has no ask of its own. The first item of this list says which callers were read.
+  - `make_unique` (`array.rs`) has no ask of its own. The second item of this list says which callers were read.
 - [ ] **What is left of the readers that never ask the memory limit.** Start at `crates/nvs-stdlib/src/test.rs:5740`. Test each red first, with `most_past_the_limit`. By reading, `NvsArray` asks at each growth, and a Rust `Vec` or `String` never does.
   - `byte_source.rs` is done. The copy of `prefix` for `bytes` has no ask, and its one caller passes a constant. `io.rs` is read to its end outside its tests, and what was found is above. `outlook.rs:431` asks for its size first.
   - **Write a file's test before any other read.** `path.rs`, `str.rs`, `regex.rs`, `signature.rs`, `uri.rs`, `http.rs`, `router.rs`, `ldap/`, `jwt.rs`, `encoding.rs`, `metrics.rs`, `crypto.rs`, `signed_cookie.rs`, `jwe.rs`, `serialize.rs`, `topic.rs`, `json/`, `multipart.rs` and the body readers of `request.rs` are done. The files under "Not read" below are left.

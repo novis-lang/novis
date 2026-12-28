@@ -763,6 +763,33 @@ mod tests {
         drop(unsafe { nvs_runtime::OwnedValue::from_raw(set) });
     }
 
+    /// A copy of a set gives each revocable member one more membership, and
+    /// asks the memory limit for each. A refused one is left out.
+    // covers: Core\ObjectSet::union, lang:classes/revocable-objects
+    #[test]
+    #[cfg_attr(miri, ignore = "it makes many thousand objects")]
+    fn the_memberships_of_a_copied_set_stop_at_the_memory_limit() {
+        let mut table = nvs_runtime::ClassTable::new();
+        let post = table.define("Blog\\Post", &["", "title"], &[]);
+        table.set_revocable(post);
+        let mut members = NvsArray::new();
+        for n in 0..1i64 << 17 {
+            #[expect(unsafe_code, reason = "the table outlives the object")]
+            let object = unsafe { nvs_runtime::NvsObj::new(table.desc(post)) };
+            members.set_index(n, Value::object(object));
+        }
+        // The store is written directly, so no member has a membership yet.
+        let set = empty();
+        let receiver = set.obj_ptr().expect("a set is an object");
+        crate::instance::set_slot(receiver, ENTRIES, Value::array(members));
+        let past = crate::tests::limit::most_past_the_limit_in(|_| {
+            (HOOKS.link_all)(set);
+            (HOOKS.unlink_all)(set);
+        });
+        drop_set(set);
+        assert!(past < 256 << 10, "bytes past the limit: {past}");
+    }
+
     /// A graph copy that moves a collection leaves no membership of it on an
     /// object that the sending side keeps. The moved collection holds a copy of
     /// that object, so a later `revoke()` of the original would read a

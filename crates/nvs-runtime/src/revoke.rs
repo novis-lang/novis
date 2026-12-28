@@ -211,6 +211,11 @@ fn linkable(value: Value) -> Option<*mut ObjHeader> {
 /// object key for as long as the entry exists, and a reference from here
 /// would hide a cycle from the collector.
 ///
+/// The membership asks the request's memory ceiling first, because one `clone`
+/// of a collection links every object in it. A refused one is left out: the
+/// request is over, the object keeps its revoked flag of its own, and
+/// [`unlink`] finds nothing to remove.
+///
 /// # Safety
 ///
 /// `collection` must refer to a live object whose class has
@@ -228,31 +233,39 @@ pub unsafe fn link(object: Value, collection: *mut ObjHeader, kind: MembershipKi
     let Some(ptr) = linkable(object) else {
         return;
     };
-    if key.obj_ptr().is_none() {
-        #[expect(
-            unsafe_code,
-            reason = "the caller guarantees that the collection holds the key, so \
-                      it is live, and the membership keeps a reference of its own"
-        )]
-        unsafe {
-            key.retain();
-        }
-    }
     #[expect(
         unsafe_code,
         reason = "the class is revocable, so slot 0 is the hidden slot, and it \
-                  holds zero or the `Memberships` box this module leaked into it"
+                  holds zero or the `Memberships` box this module leaked into it. \
+                  The caller guarantees that the collection holds the key, so it \
+                  is live, and the membership keeps a reference of its own"
     )]
     unsafe {
         let slot = hidden_slot(ptr);
         let held = slot.read().bits();
         let list = if held == 0 {
+            if !crate::budget::affords(size_of::<Memberships>() + size_of::<Membership>()) {
+                return;
+            }
             let fresh = Box::into_raw(Box::<Memberships>::default());
             slot.write(Value::source_const(fresh.cast::<u8>()));
             fresh
         } else {
-            usize::try_from(held).unwrap_or(0) as *mut Memberships
+            let list = usize::try_from(held).unwrap_or(0) as *mut Memberships;
+            let entries = &(*list).entries;
+            if !crate::budget::affords_growth(
+                entries.len(),
+                entries.capacity(),
+                1,
+                size_of::<Membership>(),
+            ) {
+                return;
+            }
+            list
         };
+        if key.obj_ptr().is_none() {
+            key.retain();
+        }
         // Most objects are in one or two collections, so a short list grows
         // by one entry at a time, and a long one as a `Vec` does.
         let entries = &mut (*list).entries;

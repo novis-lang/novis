@@ -864,7 +864,7 @@ impl Table {
         match step {
             PathKey::Str(key) => Ok(self.set(key.clone(), value)),
             PathKey::Index(index) => Ok(self.set_index(index, value)),
-            PathKey::Append => self.append(value).map(|()| None),
+            PathKey::Append => self.append(value),
         }
     }
 
@@ -874,7 +874,11 @@ impl Table {
     /// A packed array whose counter is its own length — every list that has
     /// not had an entry removed — pushes, and that is the path with no key
     /// rendering, no allocation and no hashing at all.
-    fn append(&mut self, value: Value) -> Result<(), Value> {
+    ///
+    /// `Ok(Some(value))` is an append whose key string the memory limit
+    /// refused. The table is unchanged, the request is over, and the caller
+    /// releases the value once the table is no longer borrowed.
+    fn append(&mut self, value: Value) -> Result<Option<Value>, Value> {
         if self.next_is_occupied() {
             return Err(value);
         }
@@ -885,17 +889,21 @@ impl Table {
         {
             values.push_back(value);
             self.next_index = Some(counter.saturating_add(1));
-            return Ok(());
+            return Ok(None);
         }
         let mut buf = [0; crate::helpers::DECIMAL_MAX];
         let key = NvsStr::new(int_key_bytes(counter, &mut buf));
+        // An integer key has at least one digit, so an empty one was refused.
+        if key.as_bytes().is_empty() {
+            return Ok(Some(value));
+        }
         self.note_key(key.as_bytes());
         let displaced = self.hashed_mut().set(key, value);
         debug_assert!(
             displaced.is_none(),
             "the append counter never names a live key"
         );
-        Ok(())
+        Ok(displaced)
     }
 
     /// Room for `additional` more entries in whichever form is held, or
@@ -1935,12 +1943,12 @@ impl ArrayHeader {
 
     /// Appends `value` as [`Table::append`] does, and keeps the search state:
     /// an index takes the new value ([`value_index::appended`]).
-    fn append(&self, value: Value) -> Result<(), Value> {
+    fn append(&self, value: Value) -> Result<Option<Value>, Value> {
         let search = self.search.take();
         let appended = self.table_mut().append(value);
         let search = match appended {
-            Ok(()) => value_index::appended(&self.table.borrow(), search),
-            Err(_) => search,
+            Ok(None) => value_index::appended(&self.table.borrow(), search),
+            Ok(Some(_)) | Err(_) => search,
         };
         self.search.set(search);
         appended
@@ -2367,14 +2375,19 @@ impl NvsArray {
 
     /// Replaces the value at `key`, which is borrowed, where `key` is already
     /// there, taking over `value`'s reference and separating first if this
-    /// handle is not the only owner. Where `key` is absent the array is
-    /// unchanged and `value` is handed back with its reference.
+    /// handle is not the only owner. Where `key` is absent, or the memory
+    /// ceiling refuses that copy ([`Self::sole`]), the array is unchanged and
+    /// `value` is handed back with its reference. A [`Self::set`] of a value
+    /// handed back by a refusal is refused too, and releases it.
     ///
     /// The overwrite [`set`](Self::set) would make, minus the key: a caller
     /// that holds its key on the stack writes an existing entry with no
     /// allocation at all.
     pub fn overwrite(&mut self, key: &[u8], value: Value) -> Result<(), Value> {
-        self.make_unique();
+        self.sole();
+        if self.refcount() != 1 {
+            return Err(value);
+        }
         let old = self
             .header()
             .table_mut()
@@ -2513,6 +2526,12 @@ impl NvsArray {
     /// caller's slot names. See this module's *the append is the one array
     /// write with a fault channel*.
     ///
+    /// **It does not ask the memory ceiling for the copy or the growth.** The
+    /// caller asks [`Self::affords_write`] first, because a refusal there and
+    /// a taken key here are two different errors. Where the ceiling refuses
+    /// the string of the new key, nothing is appended, `value` is released and
+    /// the answer is `Ok`, as for a refused [`Self::append`].
+    ///
     /// # Errors
     ///
     /// `value`, unappended and with its reference still owed to the caller,
@@ -2522,7 +2541,16 @@ impl NvsArray {
             return Err(value);
         }
         self.make_unique();
-        self.header().append(value)
+        if let Some(refused) = self.header().append(value)? {
+            #[expect(
+                unsafe_code,
+                reason = "the append took over `value`'s one reference and stored nothing"
+            )]
+            unsafe {
+                crate::release::release_value(refused);
+            }
+        }
+        Ok(())
     }
 
     /// Whether [`Self::append`] has a key to write under: the next integer key is

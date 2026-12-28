@@ -3255,7 +3255,15 @@ fn append_borrowed(out: &mut NvsArray, value: Value) {
 /// one `$a[] = $v` already reports from `nvs_runtime`'s `nvs_array_append`,
 /// message included, so the statement and the member answer the same program
 /// the same way.
-fn append_borrowed_or_refuse(out: &mut NvsArray, value: Value) -> Result<(), Fault> {
+///
+/// It asks the memory limit for the growth first, because
+/// `NvsArray::try_append` does not. A refusal is the member's `FATAL`.
+fn append_borrowed_or_refuse(out: &mut NvsArray, value: Value, member: &str) -> Result<(), Fault> {
+    if !out.affords_write() {
+        return Err(Fault::fatal(format!(
+            "Core\\Arr::{member}: the result is larger than the request's memory limit allows"
+        )));
+    }
     #[expect(
         unsafe_code,
         reason = "the value is owned by the caller's argument, which \
@@ -3942,12 +3950,13 @@ nvs_runtime::nvs_helper! {
         }
         // The last integer key is reached on the way, so an append may find
         // its key taken: the result is built here, where the error can be
-        // thrown.
-        let mut out = NvsArray::new();
+        // thrown. Its room is asked for once, so no old store is beside a new
+        // one while it grows.
+        let mut out = NvsArray::with_capacity(base.count().saturating_add(values.0.len()));
         copy_all(&base, &mut out);
         out.keep_append_index_of(&base);
         for_each_trailing(&args[1], "append", |value| {
-            append_borrowed_or_refuse(&mut out, value)
+            append_borrowed_or_refuse(&mut out, value, "append")
         })?;
         Ok(Appended::Built(out))
     } apply(plan, subject) {
@@ -4599,7 +4608,7 @@ nvs_runtime::nvs_helper! {
                 }
                 // An `indexBy` cell of an earlier row may be the last `int`,
                 // so the next integer key can be occupied here.
-                None => append_borrowed_or_refuse(&mut out, cell)?,
+                None => append_borrowed_or_refuse(&mut out, cell, "column")?,
             }
         }
         Ok(Value::array(out))
@@ -11830,6 +11839,46 @@ mod tests {
         }
         let named = OwnedValue::from(named);
         a_refused_result_stops_at_the_limit(named.get());
+    }
+
+    /// An append that may find its key taken asks the memory limit before the
+    /// result grows, as every other append does. `append` builds such a result
+    /// where the subject has a key near the last integer key, and `column`
+    /// where a row has no `indexBy` cell.
+    // covers: Core\Arr::append, Core\Arr::column
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn an_append_with_a_key_that_may_be_taken_stops_at_the_memory_limit() {
+        let (numbers, _) = numbers_and_a_namer();
+        let mut late = NvsArray::new();
+        late.set(
+            NvsStr::new((i64::MAX - (1 << 16)).to_string().as_bytes()),
+            Value::int(1),
+        );
+        let late = OwnedValue::from(late);
+
+        let row = |keys: &[&str]| {
+            let mut row = NvsArray::new();
+            for key in keys {
+                row.set(NvsStr::new(key.as_bytes()), Value::int(7));
+            }
+            OwnedValue::from(row)
+        };
+        let (named, bare) = (row(&["cell", "id"]), row(&["cell"]));
+        let mut rows = NvsArray::new();
+        rows.append(named.clone().into_raw());
+        for _ in 0..1 << 17 {
+            rows.append(bare.clone().into_raw());
+        }
+        let rows = OwnedValue::from(rows);
+        let (cell, id) = (OwnedValue::text("cell"), OwnedValue::text("id"));
+
+        let append = super::nvs_core_arr_append::HELPER;
+        let column = super::nvs_core_arr_column::HELPER;
+        each_stops_at_the_limit(&[
+            ("append", append, &[late.get(), numbers.get()]),
+            ("column", column, &[rows.get(), cell.get(), id.get()]),
+        ]);
     }
 
     /// Answers `0` for every entry, so each one names the same key.

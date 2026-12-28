@@ -834,11 +834,11 @@ fn write_pair(receiver: *mut ObjHeader, key: Value, value: Value) -> Result<(), 
             // replace rather than leak. An existing entry is overwritten
             // through the chain key on the stack, so a re-`set` allocates
             // nothing; the two stores share a key set, so `present` means the
-            // value store has the key too.
+            // value store has the key too. The value comes back only where the
+            // memory limit refuses the copy of a shared store, and `set` is
+            // then refused too and releases it.
             if present {
-                let unplaced = values.overwrite(&chain, value);
-                debug_assert!(unplaced.is_ok(), "the two stores share one key set");
-                if let Err(value) = unplaced {
+                if let Err(value) = values.overwrite(&chain, value) {
                     values.set(NvsStr::new(&chain), value);
                 }
             } else {
@@ -1116,6 +1116,35 @@ mod tests {
             drop(OwnedValue::from_raw(list));
         }
         out
+    }
+
+    /// A `set` of a key the map already has copies the store where a `clone` of
+    /// the map shares it, and asks the memory limit for that copy first.
+    // covers: Core\ObjectMap::set
+    #[test]
+    #[cfg_attr(miri, ignore = "it copies many megabytes")]
+    fn a_set_on_a_shared_store_stops_at_the_memory_limit() {
+        let mut ctx = Ctx::buffered();
+        let map = call(nvs_core_object_map_new::HELPER, &mut ctx, &[])
+            .expect("a fresh map does not throw");
+        let set = nvs_core_object_map_set::HELPER;
+        for n in 0..1 << 17 {
+            call(set, &mut ctx, &[map, Value::int(n), Value::int(n)])
+                .expect("a map member does not throw");
+        }
+        drop(ctx);
+        let receiver = map.obj_ptr().expect("a map is an object");
+        let past = crate::tests::limit::most_past_the_limit_in(|ctx| {
+            // A second holder of the store, as a copy of the map is.
+            let shared = nvs_runtime::NvsArray::clone(
+                &*store::borrow(receiver, VALUES, &CLASS, "set").expect("the map has a store"),
+            );
+            let _ = call(set, ctx, &[map, Value::int(5), Value::int(6)]);
+            drop(shared);
+        });
+        #[expect(unsafe_code, reason = "this frame owns the map's one reference")]
+        drop(unsafe { OwnedValue::from_raw(map) });
+        assert!(past < 256 << 10, "bytes past the limit: {past}");
     }
 
     /// `keys` and `values` stay paired across an overwrite and a removal —

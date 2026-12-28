@@ -245,7 +245,8 @@ pub(crate) fn locate(store: &NvsArray, value: Value) -> (ChainKey, bool) {
 /// insertion order does not change.
 ///
 /// `key` must be one [`locate`] answered `true` for; a key that is not there
-/// leaves the store untouched.
+/// leaves the store untouched. So does a removal whose copy of a shared store
+/// the memory limit refuses.
 pub(crate) fn vacate(store: &mut NvsArray, key: &[u8]) {
     let Some((hash, n)) = split_key(key) else {
         return;
@@ -272,8 +273,10 @@ pub(crate) fn vacate(store: &mut NvsArray, key: &[u8]) {
         .get(key)
         .map(|value| unsafe { OwnedValue::retained(value) });
     store.unset(key);
-    let renamed = store.rename(&chain_key(hash, last), NvsStr::new(key));
-    debug_assert!(renamed, "the chain's last key is live and the hole is free");
+    if !store.has_key(key) {
+        let renamed = store.rename(&chain_key(hash, last), NvsStr::new(key));
+        debug_assert!(renamed, "the chain's last key is live and the hole is free");
+    }
     drop(gone);
 }
 
@@ -320,6 +323,10 @@ pub(crate) fn borrow(
 }
 
 /// Runs `edit` over slot `index`'s store, writing the result back.
+///
+/// It asks the memory limit for nothing itself: each write of [`NvsArray`] that
+/// separates a shared store asks for the copy, and changes nothing where it is
+/// refused.
 ///
 /// The common case is that the object holds the store's only reference, and
 /// then the edit happens in place and the slot's pointer never moves. A
@@ -754,6 +761,27 @@ pub(crate) fn rechain_pairs(store: &NvsArray, keying: Keying) -> (NvsArray, NvsA
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A removal whose copy the memory limit refuses leaves the store as it was,
+    /// also where the removed key is not the last of its chain.
+    #[test]
+    #[cfg_attr(miri, ignore = "it fills many entries")]
+    fn a_refused_removal_leaves_the_chain_as_it_was() {
+        let mut store = NvsArray::new();
+        for n in 0..2usize {
+            store.set(NvsStr::new(&chain_key(7, n)), Value::int(1));
+        }
+        for n in 0..1u64 << 14 {
+            store.set(NvsStr::new(&chain_key(100 + n, 0)), Value::int(2));
+        }
+        let shared = NvsArray::clone(&store);
+        let mut ctx = nvs_runtime::Ctx::buffered();
+        ctx.set_memory_limit(1 << 16);
+        vacate(&mut store, &chain_key(7, 0));
+        drop(ctx);
+        assert_eq!(store.count(), shared.count());
+        assert!(store.has_key(&chain_key(7, 0)) && store.has_key(&chain_key(7, 1)));
+    }
 
     /// A chain key survives the round trip [`vacate`] depends on.
     #[test]
