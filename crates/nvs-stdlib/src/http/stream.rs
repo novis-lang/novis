@@ -1091,7 +1091,8 @@ impl EventScan {
     ///
     /// # Errors
     ///
-    /// A `RuntimeError` where the `data` passes [`transport::EVENT_CEILING`].
+    /// A `RuntimeError` where the `data` passes [`transport::EVENT_CEILING`],
+    /// and the memory limit's `FATAL` for the copy of a field.
     fn line(&mut self, line: &[u8]) -> Result<(), Fault> {
         if line[0] == b':' {
             return Ok(());
@@ -1105,6 +1106,7 @@ impl EventScan {
         };
         match field {
             b"data" => {
+                crate::regex::grow_bytes(&mut self.data, value.len().saturating_add(1), "events")?;
                 if self.written {
                     self.data.push(b'\n');
                 }
@@ -1628,6 +1630,25 @@ mod tests {
             .expect("the second block carries data");
         assert_eq!(set_id(id).as_deref(), Some("7"));
         released((event, used, id));
+    }
+
+    /// The `data` of one event is a copy beside the reply's own buffer, and the
+    /// copy asks the memory limit.
+    // covers: Core\Http\Stream::events
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn the_data_of_one_event_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+
+        /// What a scan allocates beside the data, such as its error.
+        const SLACK: usize = 64 << 10;
+
+        // Just under the megabyte that one event may have.
+        let block = format!("data: {}\n", "x".repeat(60 << 10)).repeat(17);
+        let most = most_past_the_limit_in(|_ctx| {
+            drop(EventScan::new(Value::null()).next(block.as_bytes(), false));
+        });
+        assert!(most <= SLACK, "{most} bytes past the limit");
     }
 
     /// Comments and blocks with no `data` are consumed as they are read, so a

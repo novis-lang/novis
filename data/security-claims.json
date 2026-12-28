@@ -14971,24 +14971,6 @@
     },
     {
       "claim": "Process-wide impact from one request",
-      "at": "crates/nvs-stdlib/src/mail/parts.rs",
-      "path": "each character that the plain text of an HTML mail adds to a full line is counted against the memory limit",
-      "state": "guarded",
-      "guards": [
-        "test:crates/nvs-stdlib/src/mail/parts.rs::a_character_after_a_full_line_stops_at_the_memory_limit"
-      ]
-    },
-    {
-      "claim": "Process-wide impact from one request",
-      "at": "crates/nvs-stdlib/src/json/pieces.rs",
-      "path": "the text of an item larger than one piece is counted against the memory limit before it is copied",
-      "state": "guarded",
-      "guards": [
-        "test:crates/nvs-stdlib/src/json/pieces.rs::an_item_larger_than_a_piece_stops_at_the_memory_limit"
-      ]
-    },
-    {
-      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/html.rs",
       "path": "the attribute names of a repeated `<html>` or `<body>` tag are counted against the memory limit before they are copied",
       "state": "guarded",
@@ -15107,6 +15089,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/http/stream.rs",
+      "path": "the `data` of one server-sent event is counted against the memory limit before it grows",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http/stream.rs::the_data_of_one_event_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/http/transport.rs",
       "path": "the URL of a redirect asks the memory limit before each copy, and an error shows its start",
       "state": "guarded",
@@ -15169,6 +15160,15 @@
         "test:crates/nvs-stdlib/src/json/each.rs::a_walk_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/json.rs::a_read_of_many_keys_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/json.rs::the_growth_of_a_set_is_asked_for_whole"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/json/pieces.rs",
+      "path": "the text of an item larger than one piece is counted against the memory limit before it is copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/json/pieces.rs::an_item_larger_than_a_piece_stops_at_the_memory_limit"
       ]
     },
     {
@@ -15289,6 +15289,15 @@
         "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::the_body_and_the_attachments_stop_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::the_recipients_and_the_references_stop_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::a_composed_and_a_signed_message_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/mail/parts.rs",
+      "path": "each character that the plain text of an HTML mail adds to a full line is counted against the memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/parts.rs::a_character_after_a_full_line_stops_at_the_memory_limit"
       ]
     },
     {
