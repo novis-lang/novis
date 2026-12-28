@@ -2734,9 +2734,16 @@ Pages under website/src/content/docs/:
 Stages 1 to 9 are done, and stage 10, the gate stage, is in its first half. No decision is open. The full gate has not run.
 The register has no `unexamined` row.
 
-**The nightly run 52278288750 is red on real faults, and none of them is fixed yet.** It ran on `fe0556b4b9`, 39 commits before the texts of this session. Its logs are in `.agent-tmp/ci/<job id>.log`,
+**The nightly run 52278288750 is red on real faults, and the small ones are fixed.** It ran on `fe0556b4b9`. Its logs are in `.agent-tmp/ci/<job id>.log`,
 with no colour codes. Delete that folder when the items below are done. Read at HEAD and fixed already: the rows of `bun nv shared-state --check`, `bun nv render --check` and the lockfile of `fuzz/`.
-The causes below were read in the logs and in part in the code. No failure was run here.
+The causes below were read in the logs and in part in the code. Only what this list names was run here, on Windows:
+
+- **The memory ceiling has no hole.** `contexts_dropped_out_of_order_leave_the_thread_clean` was red because `Reporting::begin` sets the refusal aside (`crates/nvs-runtime/src/budget.rs:565`), so no stack has both cells in use.
+  A probe showed the refusal in the parent and in the child. The test parks one task with its refusal and the other inside the reserve now, both ways round. It is green, and it is the one test that the log of the job `tsan` names.
+- Green by name: `every_workspace_that_builds_our_crates_carries_the_root_patch_table`, `upward_reads_go_through_the_recording_walks`, `a_verified_signature_does_not_launder_its_claims` (nine members joined its roster, each with a `tainted` answer), and the cases of
+  `Core\Jwt::signObject`, of the conversion table and of the nullable operand.
+- Not run: the macOS build with its own `OPEN_MAX`, clippy on Linux over `own_handle`, `registry_build` and the job `browser` (`nvs check` is green on both changed files of `apps/registry`), the example of `docs/reference/core/Crypto.md`, and
+  `the_identity_printer_reproduces_every_corpus_file`. Three attacks under `tests/hostile/` were formatted, so their texts may need a new stamp.
 
 **The website's texts are not settled, and that comes before the gate too:**
 
@@ -2745,32 +2752,23 @@ The causes below were read in the logs and in part in the code. No failure was r
 - `changes.json` is untouched. `bun nv site --check changes` has 207 findings.
 - `bun nv site --check prose` is red with one old paragraph, `debug-viewer/index.mdx:219`. `bun nv prose` names sentences over 25 words, such as `docs/examples/core/Command/run/about.md:16`, `Config/get/about.md:5` and `Fatal/onLimit/about.md:13`.
 
-Clippy with `--all-targets` is green over this session's texts, and `cargo fmt --check` is too. No test ran. A test that compares the text of a changed card may be red. The tests that the CI items name are expected to be red.
+Clippy with `--all-targets` and `cargo fmt --check` are green. A test that compares the text of a changed card may be red. The tests that the open CI items name are expected to be red.
 A build of all test binaries needs `-j 8` with about 9 GB free.
 
 ### Next
 
-Stage 10, the gate stage. The first five items are the red nightly. Items 2, 3 and 4 share no file, so writing subagents can do them side by side, and the session builds once they end.
+Stage 10, the gate stage. The first three items are the red nightly. They share no file, so writing subagents can do them side by side, and the session builds once they end.
 
-- [ ] **The small faults of the nightly.** Start at `crates/nvs-runtime/src/descriptors.rs:48`.
-  - `libc` has no `OPEN_MAX` on macOS, so no macOS job builds. The system's value is 10,240, so a constant of our own replaces it.
-  - `own_handle` (`crates/nvs-runtime/src/blocks.rs:200`): on Linux clippy asks for `cast_possible_truncation`, and the expectation of `useless_conversion` is not met. It is the job `extension sandbox probes`.
-  - `extensions/spreadsheet/Cargo.toml` needs a `[patch.crates-io]` row for `cfb`, `../../vendor/cfb`, and its lockfile the same (`every_workspace_that_builds_our_crates_carries_the_root_patch_table`).
-  - `Core\Crypto\PublicKey::write` returns `tainted bytes`. `apps/registry/src/BrowserTest.nvs:132` and `apps/registry/src/Feeds.nvs:169` need `Core\Taint::assertTrustedBytes` with a reason. That is the cause of the five red tests of `registry_build` and of the job `browser`.
-    The example at `docs/reference/core/Crypto.md:165` writes `bytes $sent`, and it needs `tainted bytes`.
-  - `tests/conformance/core/jwt-sign-object-takes-an-object-and-a-pair-and-refuses-the-rest-at-the-call.nvst`: the diagnostic prints `"***"` for a string on a line with a `secret` error. Only the expected text is old, by reading.
-  - `bun nv nvs-fmt` over four files that `the_identity_printer_reproduces_every_corpus_file` names.
 - [ ] **The checker and the lowering.** Start at `crates/nvs-types/src/expr/args.rs:1010`.
-  - `Core\Html::mergeAttributes` refuses a literal with a tainted value (E0401), a regression that two cases of `tests/conformance/core/` show. By reading, `check_arg_admitting_quals` widens the literal at each depth, and the comparison clears only one depth. The result must stay `tainted`.
-  - `crates/nvs-types/src/expr/quals.rs:2644` calls `nvs_hir::find_in_ancestors` and needs `crate::above::find_in_ancestors`, or a stored output may keep a stale answer.
-  - The roster of `a_verified_signature_does_not_launder_its_claims` lacks `Core\Cache\Store::getSecret` and `Core\Crypto\PublicKey::write`. The recorded regex tiers need `NVS_RECORD_REGEX_TIERS=1`, and the diff read.
+  - `Core\Html::mergeAttributes` refuses a literal with a tainted value (E0401), a regression that two cases of `tests/conformance/core/` show. The result must stay `tainted`.
+    - Tried and reverted: `untainted_toward` in place of `untainted_entries` in `check_arg_admitting_quals`, for a contagious literal and then for every widened one. Both cases failed with the same message, so the cause is not known.
+      First find which call reports the mismatch, and which `Admitted` the variadic `sets` parameter gets (`crates/nvs-stdlib/src/html.rs:238`).
+  - The recorded regex tiers need `NVS_RECORD_REGEX_TIERS=1`, and the diff read.
   - `crates/nvs-types/tests/classes.rs:672` and `docs/reference/lang/50-classes.md:1628`: c0c9f1327d asks the same number of parameters of each constructor. By reading, the test and the text are old.
-  - Two cases write `array<int>` for `as array<int>` of a `mixed` value, which is `array<tainted string, int>` now: `lang/the-conversion-table-answers-on-every-row-that-is-not-a-plain-number.nvst` and
-    `reject/a-nullable-or-union-operand-with-no-array-member-does-not-convert-to-an-array.nvst`.
-  - A sort of integers and a callee beside `finally { $this->n = 1; }` are lent no slot any more, so each copies its array (`crates/nvs-codegen/tests/helper_effects.rs:157`, `crates/nvs-ir/src/lower/tests.rs:2575`, `:8449`). The commit was not found. Narrow the refusal, unless safety needs it.
-  - Two snapshots of `crates/nvs-ir/src/lower/tests.rs` about a `finally` differ. Read the diff in `161672004483.log`.
-- [ ] **The host, the library and the counts.** Start at `crates/nvs-host/tests/thread_clean.rs:634`.
-  - `contexts_dropped_out_of_order_leave_the_thread_clean`: a write of the limit and one byte no longer passes the ceiling (`refused: false`). Suspects: 0a58ffe38d, 34cbead852 and 12cd2fc9aa. If a request may really use more than its limit, that is a hole. TSAN is red with it alone. Do this one first.
+
+  - A sort of integers and a callee beside `finally { $this->n = 1; }` are lent no slot any more, so each copies its array (`crates/nvs-codegen/tests/helper_effects.rs:157`, `crates/nvs-ir/src/lower/tests.rs:2575`, `:8449`). The commit was not found. Suspects, by their messages alone: 7ce6f1807d and 8585e63371. Narrow the refusal, unless safety needs it.
+  - Two snapshots of `crates/nvs-ir/src/lower/tests.rs` about a `finally` differ. The part of the diff that was read fits bb063cdd67 (`class.test ..., Throwable`) and the rule that `finish()` wins (`helper.finish_replaces`). Read the rest, then accept them.
+- [ ] **The host, the library and the counts.** Start at `crates/nvs-stdlib/src/cache/redis.rs:1559`.
   - `a_reply_cut_at_every_byte_reads_as_the_whole_one` (`crates/nvs-stdlib/src/cache/redis.rs:1559`): suspect 6b5d177730, which cuts a long text of another server.
   - `sqlite_dead_attempts_sum_the_buried_rows_of_one_queue_and_nothing_live` counts 6 and not 7. The job `five-driver matrix` is red with it alone.
   - `no-other-code-runs-inside-a-finally-that-a-release-runs.nvst` lacks its last line, `cpu_time: 3`, on every platform.
