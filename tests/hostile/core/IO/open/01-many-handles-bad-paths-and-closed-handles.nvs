@@ -82,8 +82,8 @@ if ($thrown != 4) {
 }
 echo 'step 3: done', "\n";
 
-// 4. A second handle opens the same file with `Write` and empties it while a reader is open.
-// The reader must return an empty string.
+// 4. One handle has the file open for reading. A second one opens it with the mode `FileMode::Write`,
+// which deletes the content. The first handle must then return an empty string.
 Core\IO\File $reader = Core\IO::open($path, Core\IO::FileMode::Read);
 Core\IO\File $writer = Core\IO::open($path, Core\IO::FileMode::Write);
 if ($reader->read(100) != '') {
@@ -93,5 +93,5 @@ $writer->close();
 $reader->close();
 echo 'step 4: done', "\n";
 
-// 5. The handles from step 1 are still open when the program ends. Novis must close them all.
+// 5. The handles from step 1 are still open when the program ends. The runtime must close them all.
 echo 'step 5: done', "\n";

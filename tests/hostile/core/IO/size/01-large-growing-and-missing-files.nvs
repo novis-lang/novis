@@ -33,7 +33,7 @@ try {
 }
 echo 'step 3: done', "\n";
 
-// 4. Names with no file at them. Each must throw an `IOError`.
+// 4. Names with no file at them. Each must throw an error.
 // The very long name is over the limit for a path, so it throws a `RuntimeError`.
 array<string> $bad = [
     Core\Path::join($dir, 'missing.txt'),

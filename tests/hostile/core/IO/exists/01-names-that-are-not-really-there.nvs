@@ -7,7 +7,8 @@ string $dir = Core\IO::createTemporaryDirectory();
 string $file = Core\Path::join($dir, 'target.txt');
 Core\IO::write($file, 'x');
 
-// 1. The file behind 500 `a/..` parts. The folder `a` does not exist, so the result may be either.
+// 1. The path of a file, with `a/../` 500 times before the file name. The folder `a` does not exist.
+// The result may be `true` or `false`.
 try {
     Core\IO::exists(Core\Path::join($dir, Core\Str::repeat('a/../', 500) . 'target.txt'));
 } catch (IOError $tooLong) {
@@ -40,7 +41,8 @@ try {
 if (!$emptyThrew) {
     throw new LogicError('an empty name did not throw the relative-path error');
 }
-// Far more `..` parts than the path has folders. The system stops at the root, so the result may be either.
+// Far more `..` parts than the path has folders. The system stops at the root folder.
+// The result may be `true` or `false`.
 try {
     Core\IO::exists(Core\Path::join($dir, Core\Str::repeat('../', 5000)));
 } catch (IOError $tooLong) {

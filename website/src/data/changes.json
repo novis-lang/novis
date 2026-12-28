@@ -2698,7 +2698,7 @@
       "features": [
         "Core\\Passkey\\Credential::of"
       ],
-      "text": "`Core\\Passkey\\Credential::of` now throws a `LogicError` for a public key that nests more than 16 levels or has more than 65,536 bytes. No real passkey has such a key. `Core\\Passkey::verifyRegistration` already threw an error for one."
+      "text": "`Core\\Passkey\\Credential::of` now throws a `LogicError` for a public key over 65,536 bytes, or with more than 16 levels of nested lists and maps. No real passkey has such a key. `Core\\Passkey::verifyRegistration` already threw an error in both cases."
     },
     {
       "kind": "fixed",

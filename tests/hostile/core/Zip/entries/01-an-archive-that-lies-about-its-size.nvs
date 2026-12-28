@@ -6,7 +6,7 @@
 
 class Archive
 {
-    // One entry in the list at the end of a zip archive. `entries` reads only this list.
+    // Returns one row of the list of entries at the end of a zip archive. `entries` reads only this list.
     // `$start` is the place in the archive where the content of the entry starts.
     public static function record(bytes $name, uint $start = 0): bytes
     {
@@ -41,8 +41,8 @@ class Archive
     }
 }
 
-// 1. An archive with 100,000 entries, each with a different name, in zip64
-// format. No two entries overlap. The list should come back quickly with all 100000 names.
+// 1. An archive with 100,000 different names in zip64, the format for more than 65,535 entries.
+// No two entries overlap. `entries` should return all names quickly.
 array<bytes> $records = [];
 uint $i = 0;
 while ($i < 100000) {
@@ -56,8 +56,8 @@ bytes $locator = Core\Bytes::pack('VVPV', 0x07064b50, 0, $size, 1);
 bytes $many = Core\Bytes::join([$list, $wide, $locator, Archive::end(0xFFFF, 0xFFFFFFFF, 0xFFFFFFFF)]);
 echo 'step 1: ', Core\Arr::count(Core\Zip::entries($many)), " entries\n";
 
-// 2. The same 100,000 names, but every name is "a". The second entry repeats
-// the first, so the list throws a `ParseError`.
+// 2. An archive with 100,000 entries, and every name is "a". The second entry repeats
+// the first, so `entries` throws a `ParseError`.
 bytes $same = Archive::record('a' as bytes);
 bytes $repeated = Core\Bytes::repeat($same, 100000);
 bytes $twice = Core\Bytes::join([$repeated, $wide, $locator, Archive::end(0xFFFF, 0xFFFFFFFF, 0xFFFFFFFF)]);
@@ -86,7 +86,8 @@ try {
     echo "step 4: ParseError\n";
 }
 
-// 5. The zip64 record says the list starts at the largest possible offset.
+// 5. A zip64 archive has one more record, which says where the list starts.
+// Here it gives a place far after the end of the archive.
 uint $largest = 0xFFFFFFFFFFFFFFF0;
 bytes $farWide = Core\Bytes::pack('VPvvVVPPPP', 0x06064b50, 44, 45, 45, 0, 0, 1, 1, 47, $largest);
 bytes $farLocator = Core\Bytes::pack('VVPV', 0x07064b50, 0, 47, 1);
@@ -108,7 +109,7 @@ try {
 }
 
 // 7. One entry whose name is 20,000 folders deep. An archive may nest at most
-// 64 folders, so the list throws a `ParseError`.
+// 64 folders, so `entries` throws a `ParseError`.
 bytes $deep = Core\Bytes::join([Core\Bytes::repeat('a/' as bytes, 20000), 'x' as bytes]);
 bytes $deepRecord = Archive::record($deep);
 bytes $nested = Core\Bytes::join([$deepRecord, Archive::end(1, Core\Bytes::length($deepRecord), 0)]);

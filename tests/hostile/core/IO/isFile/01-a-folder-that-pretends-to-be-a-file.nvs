@@ -18,7 +18,7 @@ try {
 }
 echo 'step 1: done', "\n";
 
-// 2. Names that cannot be a file. Each must return `false` or throw an `IOError`.
+// 2. Names that cannot be a file. Each must return `false` or throw an error.
 // The very long name is over the limit for a path, so it throws a `RuntimeError`.
 array<string> $bad = [
     Core\Path::join($dir, "nul\0byte.txt"),

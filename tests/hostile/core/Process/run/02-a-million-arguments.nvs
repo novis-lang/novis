@@ -1,5 +1,5 @@
 <?nvs
-// Attack: a program starts another program with one million arguments. The copies of the arguments
+// Attack: a program tries to start another program with one million arguments. The copies of the arguments
 // need more memory than the program may use, so the program should stop at its memory limit.
 // hostile: ends-early 2 FATAL
 

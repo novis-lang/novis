@@ -38282,7 +38282,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "<code>$publicKey</code> is not a key of <code>$algorithm</code>, or <code>$id</code> is empty or longer than 1023 bytes. It is also thrown when <code>$signCount</code> is below 0 or above 4294967295."
+                "descHtml": "<code>$publicKey</code> is not a key of <code>$algorithm</code>, or is longer than 65,536 bytes. It is also thrown when <code>$id</code> is empty or longer than 1023 bytes, and when <code>$signCount</code> is below 0 or above 4294967295."
               }
             ]
           },

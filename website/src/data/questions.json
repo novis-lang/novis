@@ -12526,11 +12526,11 @@
   },
   "/reference/core/passkey-credential/of/": {
     "feature": "Core\\Passkey\\Credential::of",
-    "hash": "71ba4cc466f4a41d",
+    "hash": "94d71f39c4fdfa97",
     "questions": [
       "How do I load a saved passkey from my database?",
       "Rebuild a WebAuthn credential from its id, key and counter",
-      "What happens if a saved passkey row was changed?",
+      "What happens if a saved passkey value is wrong?",
       "Check a stored public key before using it for sign-in"
     ]
   },

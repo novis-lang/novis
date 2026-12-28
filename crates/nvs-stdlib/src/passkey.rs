@@ -609,8 +609,9 @@ const OF_DOC: MethodDoc = MethodDoc {
     ret: "The passkey.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "`$publicKey` is not a key of `$algorithm`, or `$id` is empty or longer than 1023 \
-               bytes. It is also thrown when `$signCount` is below 0 or above 4294967295.",
+        desc: "`$publicKey` is not a key of `$algorithm`, or is longer than 65,536 bytes. It is \
+               also thrown when `$id` is empty or longer than 1023 bytes, and when `$signCount` is \
+               below 0 or above 4294967295.",
     }],
 };
 

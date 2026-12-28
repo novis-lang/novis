@@ -9,12 +9,12 @@ string $file = Core\Path::join($dir, 'target.txt');
 Core\IO::write($file, 'x');
 string $expected = Core\IO::canonicalize($file);
 
-// 1. "a/.." 100 times in front of the name. The result must be the file's own full path.
+// 1. The path of a file, with `a/../` 100 times before the file name. The result must be the file's own full path.
 string $deep = Core\Path::join($dir, Core\Str::repeat('a/../', 100) . 'target.txt');
 if (Core\IO::canonicalize($deep) != $expected) {
     throw new LogicError('a path with many `..` parts resolved somewhere else');
 }
-// The same path with 50000 of them is over the limit for a path. It must throw a `RuntimeError`.
+// With 50000 of them, the path is over the limit of Novis for a path. It must throw a `RuntimeError`.
 try {
     string $deeper = Core\Path::join($dir, Core\Str::repeat('a/../', 50000) . 'target.txt');
     if (Core\IO::canonicalize($deeper) != $expected) {
@@ -25,15 +25,15 @@ try {
 }
 echo 'step 1: done', "\n";
 
-// 2. Far more `..` parts than the path has folders. The system stops at the root,
-// or throws an `IOError` when the path is too long.
+// 2. Far more `..` parts than the path has folders. This path is within the limit of Novis.
+// The system stops at the root folder. A system that does not allow a path this long gives an `IOError`.
 try {
     Core\IO::canonicalize(Core\Path::join($dir, Core\Str::repeat('../', 2000)));
 } catch (IOError $tooLong) {
 }
 echo 'step 2: done', "\n";
 
-// 3. The result resolved again, 1000 times. It must never change.
+// 3. The program resolves the result of step 1 again, 1000 times. The result must never change.
 string $again = $expected;
 int $i = 0;
 while ($i < 1000) {

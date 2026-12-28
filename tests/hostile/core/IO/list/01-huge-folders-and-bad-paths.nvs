@@ -38,7 +38,7 @@ foreach (Core\IO::list($many) as string $name) {
 }
 echo 'step 3: done', "\n";
 
-// 4. Paths that are not a folder. Each must throw an `IOError`.
+// 4. Paths that are not a folder. Each must throw an error.
 // The very long name is over the limit for a path, so it throws a `RuntimeError`.
 string $file = Core\Path::join($dir, 'file.txt');
 Core\IO::write($file, 'x');

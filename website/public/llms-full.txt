@@ -53515,7 +53515,7 @@ Creates a passkey from the four values that you saved. The public key is checked
 
 **Returns** `Core\Passkey\Credential` — The passkey.
 
-**Throws** `LogicError` — `$publicKey` is not a key of `$algorithm`, or `$id` is empty or longer than 1023 bytes. It is also thrown when `$signCount` is below 0 or above 4294967295.
+**Throws** `LogicError` — `$publicKey` is not a key of `$algorithm`, or is longer than 65,536 bytes. It is also thrown when `$id` is empty or longer than 1023 bytes, and when `$signCount` is below 0 or above 4294967295.
 
 <a id="core-core-passkey-credential-id"></a>
 #### `Core\Passkey\Credential->id`

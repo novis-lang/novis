@@ -450,7 +450,7 @@
     "Core\\BigInt::ofUint": "cc2524732bd4bea0"
   },
   "docs/examples/core/BigInt/parse/about.md": {
-    "Core\\BigInt::parse": "471bac790c4c1772"
+    "Core\\BigInt::parse": "52ea48b2100451f1"
   },
   "docs/examples/core/BigInt/plus/about.md": {
     "Core\\BigInt::plus": "0eaaeb0c17f7d053"
@@ -2262,7 +2262,7 @@
     "Core\\Out::capture": "4a98cb1af7f14eb3"
   },
   "docs/examples/core/Passkey/credentialId/about.md": {
-    "Core\\Passkey::credentialId": "c8430a79942eab67"
+    "Core\\Passkey::credentialId": "4ac4f0c33f531dd5"
   },
   "docs/examples/core/Passkey/registerOptions/about.md": {
     "Core\\Passkey::registerOptions": "c188637c5c729b43"
@@ -2271,7 +2271,7 @@
     "Core\\Passkey::signInOptions": "4b1cb6b318e0a138"
   },
   "docs/examples/core/Passkey/verifyRegistration/about.md": {
-    "Core\\Passkey::verifyRegistration": "1080a2d0e8e581b1"
+    "Core\\Passkey::verifyRegistration": "a50ed925a691355a"
   },
   "docs/examples/core/Passkey/verifySignIn/about.md": {
     "Core\\Passkey::verifySignIn": "c115915e68a8c6c7"
@@ -2283,7 +2283,7 @@
     "Core\\Passkey\\Credential::id": "202cace172cdcd3a"
   },
   "docs/examples/core/Passkey-Credential/of/about.md": {
-    "Core\\Passkey\\Credential::of": "4bd5e8586090280a"
+    "Core\\Passkey\\Credential::of": "ec4fee0249f2e3d9"
   },
   "docs/examples/core/Passkey-Credential/publicKey/about.md": {
     "Core\\Passkey\\Credential::publicKey": "f97615c56b4676c0"
@@ -5895,7 +5895,7 @@
     "Core\\BigInt::ofUint": "d0b0e3c1cebfe0ad"
   },
   "help:Core\\BigInt::parse": {
-    "Core\\BigInt::parse": "0296c969c1d456a4"
+    "Core\\BigInt::parse": "51df7c09f75829aa"
   },
   "help:Core\\BigInt::plus": {
     "Core\\BigInt::plus": "dfd6013eb2bca7c1"
@@ -7815,7 +7815,7 @@
     "Core\\Out::capture": "4dfe513ac384b0d9"
   },
   "help:Core\\Passkey::credentialId": {
-    "Core\\Passkey::credentialId": "05851da73cbb7881"
+    "Core\\Passkey::credentialId": "af9f440e4ccfc8bd"
   },
   "help:Core\\Passkey::registerOptions": {
     "Core\\Passkey::registerOptions": "ab18ec2503950691"
@@ -7824,7 +7824,7 @@
     "Core\\Passkey::signInOptions": "c72f28b26fba4f31"
   },
   "help:Core\\Passkey::verifyRegistration": {
-    "Core\\Passkey::verifyRegistration": "9034a083754326e2"
+    "Core\\Passkey::verifyRegistration": "f6799bf04b34736c"
   },
   "help:Core\\Passkey::verifySignIn": {
     "Core\\Passkey::verifySignIn": "19b5a5b480f5b98b"
@@ -7839,7 +7839,7 @@
     "Core\\Passkey\\Credential::id": "4cb0627b92fd7ec6"
   },
   "help:Core\\Passkey\\Credential::of": {
-    "Core\\Passkey\\Credential::of": "2919dfd0a592a1ff"
+    "Core\\Passkey\\Credential::of": "81d1bc7a78b63709"
   },
   "help:Core\\Passkey\\Credential::publicKey": {
     "Core\\Passkey\\Credential::publicKey": "1873c971cbbcb1be"

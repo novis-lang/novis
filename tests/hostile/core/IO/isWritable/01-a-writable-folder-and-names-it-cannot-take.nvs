@@ -1,6 +1,6 @@
 <?nvs
-// Attack: a program writes names a folder cannot take, and replaces a file with a folder after `isWritable` returned `true`.
-// Each write must throw an error, and nothing may crash.
+// Attack: a program writes a file whose name is too long. It also replaces a file with a folder
+// after `isWritable` returned `true`, and then writes to it. Each write must throw an error, and nothing may crash.
 
 string $dir = Core\IO::createTemporaryDirectory();
 
@@ -31,7 +31,7 @@ try {
 }
 echo 'step 2: done', "\n";
 
-// 3. Names that cannot be written. Each must return `false` or throw an `IOError`.
+// 3. Names that cannot be written. Each must return `false` or throw an error.
 // The very long name is over the limit for a path, so it throws a `RuntimeError`.
 string $plain = Core\Path::join($dir, 'plain.txt');
 Core\IO::write($plain, 'x');
