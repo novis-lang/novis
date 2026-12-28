@@ -5,6 +5,33 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Db::connect"
+      ],
+      "text": "`connect` no longer copies `$name` before it checks the name. Before, a name of 3 MB could use about 2 MB more than the `memory` limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Mail::send"
+      ],
+      "text": "The list of recipients that a mail server rejects is now counted against the `memory` limit. Before, a server that rejected many recipients could make the request use more than its limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Str::format"
+      ],
+      "text": "`%s` no longer copies the text of a `Core\\Html\\Markup` or a `Core\\Cli\\Text`. Before, a text of 3 MB could use about 2 MB more than the `memory` limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Db::open",
         "Core\\Ldap::open"
       ],

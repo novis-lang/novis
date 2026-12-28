@@ -143,7 +143,7 @@ pub(super) struct SendError<'a> {
     /// The last line of the reply, which the status is read from.
     pub(super) line: Option<&'a str>,
     /// The refused recipient addresses.
-    pub(super) rejected: &'a [String],
+    pub(super) rejected: &'a [&'a str],
 }
 
 impl<'a> SendError<'a> {

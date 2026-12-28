@@ -932,9 +932,10 @@ pub(super) fn throttles(code: i64, line: &str) -> bool {
 const REFUSALS_SHOWN: usize = 20;
 
 /// The recipients a server refused, and the reply that decides the kind of the error.
-struct Refused {
-    /// Every refused address, in the order of the envelope.
-    addresses: Vec<String>,
+struct Refused<'a> {
+    /// Every refused address, in the order of the envelope. Each is borrowed from it, because the
+    /// server chooses how many there are.
+    addresses: Vec<&'a str>,
     /// The first [`REFUSALS_SHOWN`] refused addresses, each with the server's reply, for the message.
     said: Vec<String>,
     /// The first 5xx refusal, or the first refusal when none is a 5xx: its code and last line.
@@ -944,7 +945,7 @@ struct Refused {
     closing: Option<String>,
 }
 
-impl Refused {
+impl Refused<'_> {
     /// The `SendError` for the refusals: `Rejected` when any refusal is a 5xx, because the whole
     /// message fails each time, and `TryLater` when all are 4xx.
     fn fault(&self, host: &str, member: &str) -> Fault {
@@ -974,8 +975,13 @@ impl Refused {
 ///
 /// # Errors
 ///
-/// [`Session::ask`]'s, for a connection lost between two recipients.
-fn refusals(session: &mut Session, recipients: &[String], member: &str) -> Result<Refused, Fault> {
+/// [`Session::ask`]'s, for a connection lost between two recipients, and the memory limit's
+/// `FATAL`.
+fn refusals<'a>(
+    session: &mut Session,
+    recipients: &'a [String],
+    member: &str,
+) -> Result<Refused<'a>, Fault> {
     let mut refused = Refused {
         addresses: Vec::new(),
         said: Vec::new(),
@@ -992,7 +998,7 @@ fn refusals(session: &mut Session, recipients: &[String], member: &str) -> Resul
         if code == 421 && refused.closing.is_none() {
             refused.closing = Some(line.to_owned());
         }
-        refused.addresses.push(recipient.clone());
+        super::push(&mut refused.addresses, recipient.as_str(), member)?;
         if refused.said.len() < REFUSALS_SHOWN {
             refused.said.push(format!("{recipient} ({line})"));
         }
@@ -1640,6 +1646,33 @@ pub(crate) mod tests {
             assert!(said.contains("user19@example.com") && said.contains(", and 10 more"));
             assert!(!said.contains("user20@example.com"), "{said}");
             assert_eq!(seen(&fault).rejected, recipients);
+        }
+
+        /// The server chooses how many recipients it refuses. The list of them borrows each
+        /// address, and the error's own list asks the memory limit.
+        // covers: Core\Mail::send
+        #[test]
+        fn a_long_list_of_refusals_stops_at_the_memory_limit() {
+            let recipients: Vec<String> = (0..1500)
+                .map(|n| format!("{n:0>228}@example.com"))
+                .collect();
+            let send = |limit: usize| {
+                let mut ctx = nvs_runtime::Ctx::buffered();
+                ctx.set_memory_limit(limit);
+                let fault = failed(
+                    Fake {
+                        answers: &[("RCPT TO", "550 5.1.1 No such user")],
+                        ..Fake::default()
+                    },
+                    &recipients,
+                );
+                (fault, ctx.memory_peak().saturating_sub(limit))
+            };
+            let (fault, _) = send(16 << 20);
+            assert_eq!(seen(&fault).rejected, recipients);
+            drop(fault);
+            let (_, past) = send(256 << 10);
+            assert!(past < 32 << 10, "{past} bytes past the limit");
         }
 
         /// Refusals that are all 4xx are `TryLater`: each mailbox may accept the mail later.

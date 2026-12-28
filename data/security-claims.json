@@ -14742,6 +14742,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/db/open.rs",
+      "path": "the name of a database block is read with no copy, also where no grant or no block has it",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/open.rs::a_name_of_any_length_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/db/row.rs",
       "path": "the error for a column of another type has only the start of a long column name",
       "state": "guarded",
@@ -14885,6 +14894,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/file_transfer/sftp/tests.rs::replies_that_wait_for_the_oldest_one_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/format.rs",
+      "path": "the text of a `Core\\Html\\Markup` in a `%s` is read with no copy, and the result asks the memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/format.rs::a_long_markup_stops_at_the_memory_limit"
       ]
     },
     {
@@ -15236,6 +15254,15 @@
         "test:crates/nvs-stdlib/src/mail/receive/outlook/tests.rs::the_directory_of_an_outlook_file_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/mail/receive/outlook/tests.rs::the_copy_of_an_embedded_message_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/mail/receive/outlook/tests.rs::the_sector_tables_of_an_outlook_file_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/mail/smtp.rs",
+      "path": "the list of refused recipients borrows each address, so the server's replies do not choose its size",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/smtp.rs::a_long_list_of_refusals_stops_at_the_memory_limit"
       ]
     },
     {

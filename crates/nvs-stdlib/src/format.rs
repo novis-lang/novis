@@ -63,7 +63,7 @@
 //! would let two members drift apart.
 
 use nvs_runtime::placeholder::{IntBase, IntPlaceholder};
-use nvs_runtime::{Fault, NvsStr, StrPart, StrWriter, Tag, ThrownClass, Value};
+use nvs_runtime::{Fault, NvsStr, OwnedValue, StrPart, StrWriter, Tag, ThrownClass, Value};
 
 use crate::granularity::DEFAULT;
 
@@ -251,9 +251,11 @@ impl Read {
 enum Body<'a> {
     /// The argument is a `string`, used as it is.
     Borrowed(&'a str),
-    /// A float conversion, or a `%s` of a value that is not a string or an
-    /// integer.
+    /// A float conversion.
     Owned(String),
+    /// A `%s` of a value that is not a string or an integer: the `string`
+    /// value it converts to, and the reference that keeps that value.
+    Rendered { text: Value, _kept: OwnedValue },
 }
 
 impl Body<'_> {
@@ -261,6 +263,8 @@ impl Body<'_> {
         match self {
             Self::Borrowed(text) => text,
             Self::Owned(text) => text,
+            // [`rendered`] makes this one of a `string` alone.
+            Self::Rendered { text, .. } => text.as_text().unwrap_or_default(),
         }
     }
 }
@@ -746,16 +750,23 @@ fn text_of(argument: &Value) -> Result<Body<'_>, Fault> {
     if let Some(text) = argument.as_text() {
         return Ok(Body::Borrowed(text));
     }
-    rendered(argument).map(Body::Owned)
+    rendered(argument)
 }
 
 /// One `%s` argument's text — `rule:types/conversion`'s rows, reached through the one implementation of them.
 ///
 /// `nvs_runtime::value_to_string` answers a `Tag::Str` carrying exactly one
-/// fresh reference, so the handle below owns it and releases it when the
-/// borrowed text has been copied out.
-fn rendered(argument: &Value) -> Result<String, Fault> {
+/// fresh reference, and the body owns it until the text is written. The text
+/// is never copied: that of a `Core\Html\Markup` has any length, and no
+/// limit counts a copy of it.
+fn rendered(argument: &Value) -> Result<Body<'static>, Fault> {
     let value = nvs_runtime::value_to_string(*argument)?;
+    #[expect(
+        unsafe_code,
+        reason = "`value_to_string` hands back exactly one fresh reference, and this handle is \
+                  the thing that releases it"
+    )]
+    let owned = unsafe { OwnedValue::from_raw(value) };
     // The tag is `rule:types/bytes`'s UTF-8 guarantee, so reading the payload as text is
     // the same check as reading it at all — `nvs_runtime`'s `string` module owns
     // that argument in its § *Reading the payload as text*. Re-deriving it here
@@ -766,19 +777,15 @@ fn rendered(argument: &Value) -> Result<String, Fault> {
     // every `Ok` arm of `value_to_string` builds a `Value::str`, `rule:security/capture-answers-the-carrier`'s
     // carrier arm included, so this is a `Tag::Str` or it is the `Err` the `?`
     // above already took.
-    let (Some(ptr), Some(text)) = (value.str_ptr(), value.as_text()) else {
+    if value.as_text().is_none() {
         return Err(Fault::fatal(
             "`value_to_string` answered something that is not a string",
         ));
-    };
-    let text = text.to_owned();
-    #[expect(
-        unsafe_code,
-        reason = "`value_to_string` hands back exactly one fresh reference, and this handle is \
-                  the thing that releases it"
-    )]
-    let _owned = unsafe { NvsStr::from_raw(ptr) };
-    Ok(text)
+    }
+    Ok(Body::Rendered {
+        text: value,
+        _kept: owned,
+    })
 }
 
 /// One argument as the `int` an integer conversion needs.
@@ -1207,6 +1214,25 @@ mod tests {
                 format(template, &arguments[..wanted - 1]).is_err(),
                 "`{template}` accepted one argument fewer than the checker derived"
             );
+        }
+    }
+
+    /// The text of a `Core\Html\Markup` is read where it is, and only the result asks for memory.
+    // covers: Core\Str::format
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    #[test]
+    fn a_long_markup_stops_at_the_memory_limit() {
+        let markup = |text: &str| crate::instance::build(&crate::html::MARKUP, [Value::text(text)]);
+        same("[%s|%.2s]", vec![markup("<b>"), markup("<i>")], "[<b>|<i]");
+
+        for spec in ["%s", "%.2s"] {
+            let args = [Value::text(spec), markup(&"a".repeat(3 << 20))];
+            let past = crate::tests::limit::most_past_the_limit(
+                super::nvs_core_str_format_piece::HELPER,
+                &args,
+            );
+            released(args.into());
+            assert!(past < 64 << 10, "{past} bytes past the limit for `{spec}`");
         }
     }
 

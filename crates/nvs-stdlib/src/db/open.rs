@@ -252,17 +252,14 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_db_connect(ctx, args: [3]) {
         // Unreachable from source: parameter 0 is a `string` in `CLASS` above,
         // so a non-text argument is refused at `E0401` first — the same
-        // judgement `quoteIdentifier`'s guard states. Owned, because the
-        // capability check and the table below both want `ctx` back.
-        let name = args[0]
-            .as_text()
-            .ok_or_else(|| {
-                Fault::fatal(format!(
-                    "Core\\Db::connect expected a `string` name, got tag {}",
-                    args[0].tag_byte()
-                ))
-            })?
-            .to_owned();
+        // judgement `quoteIdentifier`'s guard states. Borrowed, because no
+        // limit counts a copy and a program's name has any length.
+        let name = args[0].as_text().ok_or_else(|| {
+            Fault::fatal(format!(
+                "Core\\Db::connect expected a `string` name, got tag {}",
+                args[0].tag_byte()
+            ))
+        })?;
         // Unreachable from source for the same reason: the option is declared
         // `bool` and defaults to one, so the slot is never anything else.
         let shared = args[SHARED_ARG].as_bool().ok_or_else(|| {
@@ -277,13 +274,13 @@ nvs_runtime::nvs_helper! {
         nvs_runtime::capability::require(
             ctx,
             nvs_config::Cap::DbConnect,
-            nvs_config::capability::Scope::Name(&name),
+            nvs_config::capability::Scope::Name(name),
             CONNECT,
         )?;
 
-        let key = open_named(ctx, &name, shared, deadline, CONNECT)?;
+        let key = open_named(ctx, name, shared, deadline, CONNECT)?;
         note_timeout(ctx, key, asked, deadline);
-        let block = Value::text(&name);
+        let block = Value::text(name);
         Ok(crate::instance::build(&CONNECTION, [Value::uint(key), block]))
     }
 }
@@ -1552,6 +1549,35 @@ mod tests {
             &args,
         );
         assert!(past < 64 << 10, "{past} bytes past the limit");
+    }
+
+    /// `rule:core-classes/db-connection-is-named`: a name that no grant or no block has is read
+    /// where it is, and no copy of it is made.
+    // covers: Core\Db::connect
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    #[test]
+    fn a_name_of_any_length_stops_at_the_memory_limit() {
+        let name = OwnedValue::text(&"a".repeat(3 << 20));
+        let args = [name.get(), Value::bool(true), Value::null()];
+        for (grant, says) in [
+            ("[capabilities.db]\nconnect = true\n", "nothing sets"),
+            ("[capabilities.db]\nconnect = [\"shop\"]\n", "db.connect"),
+        ] {
+            let config = crate::tests::granting(grant);
+            let mut ctx = Ctx::buffered();
+            ctx.set_config(std::sync::Arc::clone(&config));
+            nvs_runtime::call(nvs_core_db_connect::HELPER, &mut ctx, &args)
+                .expect_err("no block has this name");
+            let refused = ctx.take_pending().unwrap_or_default().into_owned();
+            assert!(refused.contains(says), "{refused:.300}");
+
+            let past = crate::tests::limit::most_past_the_limit_under(
+                &config,
+                nvs_core_db_connect::HELPER,
+                &args,
+            );
+            assert!(past < 64 << 10, "{past} bytes past the limit: {grant}");
+        }
     }
 
     /// `rule:core-classes/db-connection-is-named`: a `user`, a `database` and a `password` of a
