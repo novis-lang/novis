@@ -1191,6 +1191,70 @@ fn the_answers_of_a_code_callback_stop_at_the_memory_limit() {
     );
 }
 
+/// Callbacks whose `heading` takes all the memory that is left at call number `at`, as a program
+/// that keeps what it reads does.
+struct TakesTheRest {
+    at: usize,
+    calls: usize,
+    taken: Vec<Vec<u8>>,
+}
+
+impl callbacks::Callbacks for TakesTheRest {
+    fn link(&mut self, _: &str) -> Result<Answer, Fault> {
+        Ok(Answer::Default)
+    }
+
+    fn image(&mut self, _: &str) -> Result<Answer, Fault> {
+        Ok(Answer::Default)
+    }
+
+    fn wants_heading(&self) -> bool {
+        true
+    }
+
+    fn heading(&mut self, _: usize, _: &str) -> Result<Answer, Fault> {
+        const STEP: usize = 16 << 10;
+        self.calls += 1;
+        while self.calls == self.at && nvs_runtime::budget::affords(2 * STEP) {
+            self.taken.push(Vec::with_capacity(STEP));
+        }
+        Ok(Answer::Default)
+    }
+
+    fn wants_code(&self) -> bool {
+        false
+    }
+
+    fn code(&mut self, _: &str, _: &str) -> Result<Answer, Fault> {
+        Ok(Answer::Default)
+    }
+
+    fn poll_deadline(&self, _: &str) -> Result<(), Fault> {
+        Ok(())
+    }
+}
+
+/// The list of finished groups asks the memory limit for each new block. A callback may take the
+/// memory that was free when the parse began.
+// covers: Core\Markdown::live
+#[test]
+#[cfg_attr(miri, ignore = "it parses many headings")]
+fn the_list_of_finished_groups_stops_at_the_memory_limit() {
+    // The list is full with a power of two of groups, and the next one makes the new block.
+    let full = 1 << 14;
+    let markdown = "# a\n".repeat(full + 8);
+    let past = crate::tests::limit::most_past_the_limit_in(|_| {
+        let mut hooks = TakesTheRest {
+            at: full + 1,
+            calls: 0,
+            taken: Vec::new(),
+        };
+        let mut text = super::live::Text::new();
+        drop(text.push(&markdown, &mut hooks));
+    });
+    assert!(past < 128 << 10, "{past} bytes past the limit");
+}
+
 /// A `push` that the request cannot afford is the memory limit's `FATAL`, and the document ends
 /// with it. The text it had is free again, and a later `push` finds no document.
 // covers: Core\Markdown\Live::push

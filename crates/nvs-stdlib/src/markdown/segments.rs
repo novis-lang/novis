@@ -453,7 +453,7 @@ impl Walk {
                 let html =
                     self.written
                         .group(&tree, rebuild, trusted, &*renderer.hooks, self.member)?;
-                self.ready.push_back(html);
+                kept(&mut self.ready, html, self.member)?;
                 ended_at = Some(end);
             }
         }
@@ -551,10 +551,25 @@ impl Walk {
             let html = self
                 .written
                 .group(&tree, rebuild, trusted, &*hooks, self.member)?;
-            self.ready.push_back(html);
+            kept(&mut self.ready, html, self.member)?;
         }
         Ok(())
     }
+}
+
+/// `html` added to `ready`, once the request can afford the block a full list moves into. The ask
+/// for the parse is not enough: a callback that ran since may keep what it asked for.
+///
+/// # Errors
+///
+/// The memory limit's `FATAL`, naming `member`.
+fn kept(ready: &mut VecDeque<String>, html: String, member: &str) -> Result<(), Fault> {
+    if ready.len() == ready.capacity() {
+        let slots = ready.capacity().saturating_mul(2).max(4);
+        nvs_runtime::affordable(Some(slots.saturating_mul(size_of::<String>())), member)?;
+    }
+    ready.push_back(html);
+    Ok(())
 }
 
 /// The fault of a walk read after it ended. Unreachable from source: a walk

@@ -15451,6 +15451,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/markdown/segments.rs",
+      "path": "the list of finished Markdown groups is counted against the memory limit before it grows, also after a callback took the memory that was free",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::the_list_of_finished_groups_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/markdown/segments.rs",
       "path": "the open text, the definitions and the joined groups of a live Markdown document are counted against the memory limit before each copy",
       "state": "guarded",
       "guards": [

@@ -5,6 +5,17 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Markdown::toHtmlEach",
+        "Core\\Markdown\\Live::push",
+        "Core\\Markdown\\Live::finish"
+      ],
+      "text": "The list of finished blocks is now counted against the `memory` limit. Before, a document with 16,385 headings could use about 760 KB more than the limit if a callback kept much data."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Zip\\Writer::add"
       ],
       "text": "A large chunk is now compressed in small pieces. Before, a chunk of 3 MB could use about 5 MB more than the `memory` limit."
