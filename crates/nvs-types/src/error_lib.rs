@@ -607,8 +607,8 @@ mod tests {
         assert_eq!(code, interner.int());
         let rejected = resolve_property(&class, "rejected", &table, &graph)
             .expect("`rejected` is SendError's own property");
-        let string = interner.string();
-        assert_eq!(rejected, interner.array(string));
+        let text = interner.tainted_string();
+        assert_eq!(rejected, interner.array(text));
         // Inherited from `Throwable` through `IOError`.
         assert!(resolve_property(&class, "message", &table, &graph).is_some());
     }
