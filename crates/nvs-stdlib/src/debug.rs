@@ -1187,6 +1187,92 @@ mod tests {
         );
     }
 
+    /// The debug spool keeps a tree of the values and writes it as one line. Both
+    /// ask the memory limit first, for a dump and for the fields of a log record.
+    /// An array with one key takes far more memory in the tree than in the line.
+    // covers: Core\Debug::dump, Core\Log::write
+    #[cfg_attr(miri, ignore = "renders megabytes many times")]
+    #[test]
+    fn a_spool_line_of_values_stops_at_the_memory_limit() {
+        let dir = nvs_repo::scratch("debug-spool-limit");
+        nvs_runtime::spool::install(nvs_runtime::spool::Writer::new(
+            dir.to_path_buf(),
+            "1-2-0".to_owned(),
+            u64::MAX,
+        ));
+        let config = crate::tests::granting(
+            "[mode]\ndefault = \"development\"\n\n[debug]\nstore = true\n\n\
+             [log]\nlevel = \"Debug\"\n",
+        );
+        // An array of `outer` arrays that each have `cell` `inner` times.
+        let table = |outer: usize, inner: usize, cell: &OwnedValue| {
+            let mut row = nvs_runtime::NvsArray::new();
+            for _ in 0..inner {
+                row.append(cell.clone().into_raw());
+            }
+            let row = OwnedValue::from(row);
+            let mut rows = nvs_runtime::NvsArray::new();
+            for _ in 0..outer {
+                rows.append(row.clone().into_raw());
+            }
+            OwnedValue::from(rows)
+        };
+        let mut pair = nvs_runtime::NvsArray::new();
+        pair.set(nvs_runtime::NvsStr::new(b"a"), Value::null());
+        let cases = [
+            ("texts", table(90, 90, &OwnedValue::text(&"a".repeat(1000)))),
+            (
+                "controls",
+                table(90, 90, &OwnedValue::text(&"\u{1}".repeat(1000))),
+            ),
+            ("arrays of one key", table(90, 50, &OwnedValue::from(pair))),
+        ];
+        let mut found = Vec::new();
+        for (name, values) in &cases {
+            let dump = [Value::null(), values.get()];
+            let message = OwnedValue::text("a message");
+            let severity = i64::from(Level::Error.syslog_severity());
+            let log = [
+                Value::null(),
+                Value::int(severity),
+                message.get(),
+                values.get(),
+            ];
+            let members: [(&str, nvs_runtime::Helper, &[Value]); 2] = [
+                ("dump", nvs_core_debug_dump::HELPER, &dump),
+                ("log", crate::log::nvs_core_log_write::HELPER, &log),
+            ];
+            for (member, helper, args) in members {
+                let past = crate::tests::limit::most_past_each_limit(Some(&config), |ctx| {
+                    ctx.set_diagnostic_sink(nvs_runtime::OutputSink::Sink);
+                    nvs_runtime::floor::expire_log_windows();
+                    let _ = nvs_runtime::call(helper, ctx, args);
+                });
+                if past > 256 << 10 {
+                    found.push(format!("{member}, {name}: {past}"));
+                }
+            }
+        }
+        // In `production` the line has the type of each value, however many a call spreads.
+        let mut many = nvs_runtime::NvsArray::new();
+        for _ in 0..50_000 {
+            many.append(Value::null());
+        }
+        let many = OwnedValue::from(many);
+        let production = crate::tests::granting("[debug]\nstore = true\n");
+        for (mode, config) in [("development", &config), ("production", &production)] {
+            let past = crate::tests::limit::most_past_each_limit(Some(config), |ctx| {
+                ctx.set_diagnostic_sink(nvs_runtime::OutputSink::Sink);
+                let args = [Value::null(), many.get()];
+                let _ = nvs_runtime::call(nvs_core_debug_dump::HELPER, ctx, &args);
+            });
+            if past > 256 << 10 {
+                found.push(format!("dump of many values, {mode}: {past}"));
+            }
+        }
+        assert!(found.is_empty(), "bytes past the memory limit: {found:#?}");
+    }
+
     /// `rule:errors/a-record-names-where-it-was-produced`: the record a dump
     /// produces names the file, line and member its own call was written at,
     /// read off the constant [`crate::registry::SOURCE_MEMBERS`] puts in

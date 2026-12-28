@@ -611,8 +611,8 @@ impl Ctx {
     /// refuses one at every producer.
     ///
     /// The line needs a copy of the message, a tree of the fields and the text
-    /// that the spool grows by doubling. They are asked of the memory limit
-    /// together, before the first one is made.
+    /// that the spool grows by doubling. [`Self::affords_spool_line`] asks for
+    /// them together, before the first one is made.
     pub(crate) fn spool_log(&self, record: &Record) {
         let Some(config) = self.config() else {
             return;
@@ -620,9 +620,8 @@ impl Ctx {
         if !config.debug_store() {
             return;
         }
-        // One copy of the record and at most three of its line, because the old
-        // block of a growth is there beside the new one.
-        if !crate::budget::affords(nvs_render::json::rendered_len(record).saturating_mul(4)) {
+        let tree = nvs_render::json::fields_tree_len(&record.envelope.fields);
+        if !Self::affords_spool_line(record, tree) {
             return;
         }
         let envelope = &record.envelope;
@@ -642,12 +641,25 @@ impl Ctx {
         );
     }
 
+    /// Whether the memory limit has room for the spool's line of `record`, whose
+    /// tree takes `tree` bytes beside its texts: one copy of the texts, and at
+    /// most three of the line, because the old block of a growth is there beside
+    /// the new one.
+    fn affords_spool_line(record: &Record, tree: usize) -> bool {
+        let texts = nvs_render::json::rendered_len(record).saturating_mul(4);
+        crate::budget::affords(texts.saturating_add(tree))
+    }
+
     /// Writes a `Core\Debug::dump` record to the debug spool as a `dump` line
     /// when `[debug] store` is in force: where it was called, and its nodes as
     /// the JSON rendering spells them. The record walk already replaced each
     /// `secret` value with a redacted node, so no byte of one is in the line.
     /// In `production` the line keeps each value's type and size and no value
     /// (`crate::spool::withheld_tree`), so the tree is never rendered there.
+    ///
+    /// The tree and the line are asked of the memory limit before the tree is
+    /// made. A refused line is not written, and the request stops at its next
+    /// poll.
     pub fn spool_dump(&self, record: &Record) {
         let Some(config) = self.config() else {
             return;
@@ -661,6 +673,14 @@ impl Ctx {
             && !config
                 .capture()
                 .is_some_and(|grant| grant.keeps.contains(nvs_config::capture::Keeps::DUMPS));
+        let affords = if withheld {
+            crate::budget::affords(crate::spool::withheld_len(&record.nodes))
+        } else {
+            Self::affords_spool_line(record, nvs_render::json::nodes_tree_len(&record.nodes))
+        };
+        if !affords {
+            return;
+        }
         let (file, line) = record
             .envelope
             .source

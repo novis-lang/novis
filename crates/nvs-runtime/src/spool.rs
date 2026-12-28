@@ -1220,8 +1220,8 @@ pub struct Event {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<Query>,
     /// What an `http`, `cache`, `session` or `file` event was of: the host and path, the key or
-    /// the file path, which the editor's lens counts repeats of. Never a value the call sent or
-    /// read.
+    /// the file path, which the editor's lens counts repeats of. Of a long key or path it is the
+    /// start. Never a value the call sent or read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
     /// The call of an `http`, `cache`, `session` or `file` event, when the compiler numbered it
@@ -1490,6 +1490,30 @@ pub fn withheld_tree(nodes: &[nvs_render::Node]) -> serde_json::Value {
         })
         .collect::<Vec<_>>();
     serde_json::json!({ "$withheld": shapes })
+}
+
+/// The most bytes that [`withheld_tree`] of `nodes` and its line take, for the memory limit.
+#[must_use]
+pub fn withheld_len(nodes: &[nvs_render::Node]) -> usize {
+    use nvs_render::Node;
+    // `{"type":"","size":18446744073709551615},` and a type's name of `Novis`.
+    const SHAPE: usize = 64;
+    nodes
+        .iter()
+        .map(|node| {
+            let name = match node {
+                Node::Object { class, .. } => class.len(),
+                Node::EnumCase { enum_name, .. } => enum_name.len(),
+                Node::Class { name } => name.len(),
+                _ => 0,
+            };
+            // One copy in the tree, and at most three of the line as it grows. The list of the
+            // values is copied into its place, so there are two of it for a moment.
+            nvs_render::json::object_len(2)
+                .saturating_add(size_of::<serde_json::Value>().saturating_mul(2))
+                .saturating_add(name.saturating_add(SHAPE).saturating_mul(4))
+        })
+        .fold(1024, usize::saturating_add)
 }
 
 /// `kind: "log"`: one log record the request wrote.

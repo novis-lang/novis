@@ -5,6 +5,27 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Debug::dump",
+        "Core\\Log::write"
+      ],
+      "text": "The record of a dump or a log line for the debug viewer now counts toward the `memory` limit before it is made. Before, a request with `[debug] store` on could use more memory than the limit allows."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Cache\\Store::forget",
+        "Core\\Cache\\Store::get",
+        "Core\\Cache\\Store::put"
+      ],
+      "text": "The recorded event of a cache call now has only the start of a very long key. Before, such a key could use more memory than the `memory` limit allows while events were recorded."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Db\\Row::bool",
         "Core\\Db\\Row::bytes",
         "Core\\Db\\Row::date",

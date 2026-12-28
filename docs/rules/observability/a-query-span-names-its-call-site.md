@@ -14,7 +14,7 @@ Every member on `nvs_stdlib::registry::RECORDED_SITE_MEMBERS` takes the same id 
 an outbound HTTP call, a cache or session read or write, and a `Core\IO` member that opens a file.
 Its `http`, `cache`, `session` or `file` event (`rule:observability/trace-events-carry-a-kind`)
 carries the table's row as a query's span does, and with it a target: the host and path, the key or
-the file path. The editor's recorded lens counts the most frequent target as the call's repeats. The
+the file path, and of a long one its first 1,024 bytes. The editor's recorded lens counts the most frequent target as the call's repeats. The
 member reads the id only when the request is recorded, so a call nobody records reads nothing.
 
 The id follows the rosters the registry already keeps for constants of a call

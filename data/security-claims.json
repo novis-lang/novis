@@ -14657,6 +14657,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/debug.rs",
+      "path": "the debug spool's tree and line of a dump and of a log record are counted against the memory limit before they are made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/debug.rs::a_spool_line_of_values_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/decimal.rs",
       "path": "the shares of an amount are counted against the memory limit before they are made",
       "state": "guarded",
@@ -15475,6 +15484,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/signed_cookie.rs::a_cookie_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/site.rs",
+      "path": "the recorded event of a call has only the start of a long cache key or path",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/site.rs::a_long_key_of_a_recorded_call_stops_at_the_memory_limit"
       ]
     },
     {

@@ -157,6 +157,65 @@ pub fn fields(fields: &[(String, Node)]) -> serde_json::Map<String, serde_json::
     }
 }
 
+/// The most bytes the tree of [`nodes()`] takes beside its texts, which [`rendered_len`] counts.
+///
+/// A caller with a memory limit asks for both before it makes the tree, because `serde_json`
+/// asks nobody.
+#[must_use]
+pub fn nodes_tree_len(nodes: &[Node]) -> usize {
+    nodes
+        .iter()
+        .map(|node| size_of::<serde_json::Value>().saturating_add(below(node)))
+        .fold(0, usize::saturating_add)
+}
+
+/// [`nodes_tree_len`] for the tree of [`fields()`].
+#[must_use]
+pub fn fields_tree_len(fields: &[(String, Node)]) -> usize {
+    fields
+        .iter()
+        .map(|(_, node)| below(node))
+        .fold(object_len(fields.len()), usize::saturating_add)
+}
+
+/// The most bytes a `serde_json` object with `entries` keys takes, without the text of its keys
+/// and without what its values point to.
+///
+/// Its map allocates nodes with room for 11 entries, and each node except the first has 5 or
+/// more. So an object with one key takes a whole node.
+#[must_use]
+pub fn object_len(entries: usize) -> usize {
+    const ROOM: usize = 11;
+    const NODE: usize = ROOM * (size_of::<String>() + size_of::<serde_json::Value>())
+        + (ROOM + 3) * size_of::<usize>();
+    (entries / 4).saturating_add(1).saturating_mul(NODE)
+}
+
+/// What the tree has below the one value that `node` is, without its texts.
+fn below(node: &Node) -> usize {
+    match node {
+        Node::Scalar(
+            Scalar::Null | Scalar::Bool(_) | Scalar::Int(_) | Scalar::Uint(_) | Scalar::Str { .. },
+        ) => 0,
+        Node::Scalar(Scalar::Float(_) | Scalar::Decimal(_) | Scalar::Bytes(_)) => object_len(1),
+        Node::Sequence(items) => nodes_tree_len(items),
+        Node::Map(entries) => entries
+            .iter()
+            .map(|(_, node)| below(node))
+            .fold(object_len(entries.len()), usize::saturating_add),
+        Node::Object { properties, .. } => {
+            object_len(3).saturating_add(fields_tree_len(properties))
+        }
+        Node::EnumCase { .. }
+        | Node::Class { .. }
+        | Node::Redacted
+        | Node::Cycle { .. }
+        | Node::Frame { .. } => object_len(3),
+        Node::Callable { .. } | Node::Elided(_) => object_len(1).saturating_add(object_len(3)),
+        Node::Span { .. } => object_len(1).saturating_add(object_len(10)),
+    }
+}
+
 /// A record's `fields` as the JSON object text a log line writes, keys in the order given.
 ///
 /// [`fields`] builds a `serde_json::Map`, which sorts its keys. A reader that hands the

@@ -150,7 +150,9 @@ fn file<T>(
         kind,
         &label,
         began,
-        target.map(str::to_owned),
+        // A key may be many megabytes long, and the event and its spool line each copy it. So the
+        // event has the start of a long one, and two long keys with one start count as repeats.
+        target.map(|target| nvs_runtime::server_text(target).to_string()),
         site,
         outcome,
     );
@@ -201,6 +203,35 @@ mod tests {
             .filter(|event| event.kind == kind)
             .map(|event| event.callee.clone())
             .collect()
+    }
+
+    /// The event of a call has the start of a long key, so neither the event nor its spool line
+    /// passes the memory limit.
+    // covers: Core\Cache\Store::get
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_long_key_of_a_recorded_call_stops_at_the_memory_limit() {
+        let dir = nvs_repo::scratch("site-key-limit");
+        nvs_runtime::spool::install(nvs_runtime::spool::Writer::new(
+            dir.to_path_buf(),
+            "1-2-0".to_owned(),
+            u64::MAX,
+        ));
+        let config = crate::tests::granting("[debug]\nstore = true\n");
+        let key = "\u{1}".repeat(4 << 20);
+        let past = crate::tests::limit::most_past_each_limit(Some(&config), |ctx| {
+            assert!(ctx.records_spans(), "the spool records every event");
+            let read = watched(
+                ctx,
+                Value::null(),
+                TraceKind::Cache,
+                r"Core\Cache\Store::get",
+                Some(&key),
+                |_| Ok::<_, Fault>(()),
+            );
+            assert!(read.is_ok());
+        });
+        assert!(past < 256 << 10, "{past} bytes past the limit");
     }
 
     /// `outbound` files one event per call and reads the peer after the call, with the result.
