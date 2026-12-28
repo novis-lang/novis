@@ -34,7 +34,7 @@ use nvs_syntax::ast::Stmt;
 use nvs_syntax::{Keyword, Lexer, TokenKind, check_declarations, parse_file};
 use rustc_hash::FxHashMap;
 
-use crate::autoload::{AutoloadMap, Site};
+use crate::autoload::{AutoloadMap, Site, entry_path};
 use crate::qname::QName;
 use crate::requires::{Parses, resolve_chain};
 
@@ -914,11 +914,10 @@ fn walk_listed(
         return false;
     };
     let start = listed.len();
-    listed.extend(
-        listing
-            .filter_map(Result::ok)
-            .filter_map(|entry| Some((entry.path(), entry.file_type().ok()?))),
-    );
+    listed.extend(listing.filter_map(Result::ok).filter_map(|entry| {
+        let kind = entry.file_type().ok()?;
+        Some((entry_path(dir, &entry.file_name()), kind))
+    }));
     let end = listed.len();
     let mut level = Ignores::default();
     for (path, kind) in &listed[start..end] {

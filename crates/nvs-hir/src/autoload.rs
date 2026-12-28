@@ -101,6 +101,7 @@
 //! `rule:core-api/identifier-casing` leaves
 //! no way to spell `.`, `..` or a separator in one.
 
+use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -2338,15 +2339,36 @@ fn candidate_at<'a>(root: &Path, suffix: impl Iterator<Item = &'a str> + Clone) 
             .sum::<usize>()
         + 1
         + SOURCE_EXTENSION.len();
-    let mut candidate = PathBuf::with_capacity(room);
+    let mut candidate = OsString::with_capacity(room);
     candidate.push(root);
     for segment in suffix {
-        candidate.push(segment);
+        push_name(&mut candidate, OsStr::new(segment));
     }
-    let name = candidate.as_mut_os_string();
-    name.push(".");
-    name.push(SOURCE_EXTENSION);
-    candidate
+    candidate.push(".");
+    candidate.push(SOURCE_EXTENSION);
+    PathBuf::from(candidate)
+}
+
+/// The path of the entry `name` of the folder `dir`, as `dir.join(name)` gives it, built in one
+/// allocation of its exact length. See [`push_name`].
+pub(crate) fn entry_path(dir: &Path, name: &OsStr) -> PathBuf {
+    let mut path = OsString::with_capacity(dir.as_os_str().len() + 1 + name.len());
+    path.push(dir);
+    push_name(&mut path, name);
+    PathBuf::from(path)
+}
+
+/// Appends `name`, one plain component, to `path`, with a separator where `path` needs one.
+///
+/// [`PathBuf::push`] gives the same path. On a verbatim Windows path, which every canonical path
+/// is, it collects each component into a list and builds the whole path again, so its cost grows
+/// with the depth of the folder.
+fn push_name(path: &mut OsString, name: &OsStr) {
+    let last = path.as_encoded_bytes().last();
+    if last.is_some_and(|&byte| !std::path::is_separator(char::from(byte))) {
+        path.push(std::path::MAIN_SEPARATOR_STR);
+    }
+    path.push(name);
 }
 
 /// The file among `entries` that declares `name`, and every path probed on the
@@ -2587,9 +2609,40 @@ pub fn reject_declarations(sites: &[Site], diags: &mut Diagnostics) {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
     use std::path::Path;
 
-    use super::spelled_exactly;
+    use super::{candidate_at, entry_path, spelled_exactly};
+
+    /// The paths built by hand equal the ones `Path::join` gives, also under a root, a verbatim
+    /// folder and a folder with no name, and each is one allocation of its exact length.
+    #[test]
+    fn a_path_built_in_one_allocation_is_the_joined_one() {
+        let folders: &[&str] = if cfg!(windows) {
+            &[
+                r"\\?\C:\srv\app",
+                r"\\?\C:\",
+                r"C:\srv",
+                r"\\?\UNC\host\share\app",
+                "app",
+                "",
+            ]
+        } else {
+            &["/srv/app", "/", "app", ""]
+        };
+        for folder in folders {
+            let folder = Path::new(folder);
+            let entry = entry_path(folder, OsStr::new("Book.nvs"));
+            assert_eq!(entry.as_os_str(), folder.join("Book.nvs").as_os_str());
+
+            let file = candidate_at(folder, ["Shop", "Book"].into_iter());
+            assert_eq!(
+                file.as_os_str(),
+                folder.join("Shop").join("Book.nvs").as_os_str()
+            );
+            assert!(file.capacity() <= folder.as_os_str().len() + "/Shop/Book.nvs".len());
+        }
+    }
 
     /// A file found under its root is accepted only where each directory and
     /// the file's name are spelled as the class name writes them, and a path

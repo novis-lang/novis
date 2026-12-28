@@ -502,6 +502,8 @@ struct Ratios {
 /// shared once per thread brought the call back to 161,454, 4.03 per token, at a peak of 62.00.
 /// The reads left are needed, so the bounds are those figures: the allocations plus 2%, which
 /// keeps the call near 4 per token, and the higher peak plus 10%.
+/// A path of an autoloaded class and of a walked entry is one allocation at any folder depth, so
+/// the call makes 155,185 on Windows, 3.87 per token.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 68.3,
     allocations_per_token: 4.1,
