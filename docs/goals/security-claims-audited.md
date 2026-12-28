@@ -2610,7 +2610,7 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 8 are done. In stage 9, one item about the images placed in a PDF render is left. No decision is open.
+Stages 1 to 8 are done. In stage 9, one item about the images placed in a PDF render is left. Its code is read and its fix is designed, and no code of it is written. No decision is open.
 The register has no `unexamined` row, and `bun nv security-claims --check --complete` and `bun nv vendored --check` are green.
 No new test is expected to be red.
 
@@ -2637,14 +2637,25 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 The rest of stage 9. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **A raster image placed in a PDF render has no pixel cap.** Start at `extensions/pdf/src/layout/image.rs:413`. Found by an `Explore`, read by the session, not run.
-  - `krilla` 0.8.2 allocates a PNG's and a WebP's buffer from the size in the header (`decode_png`, `decode_webp` in its `src/graphics/image.rs`), and a GIF decodes to RGBA. A JPEG is copied compressed, so it needs no cap.
-    The decode is deferred until the file is written, and `Image::size()` is known before it. So a check after `from_png`, `from_gif` and `from_webp` in `decode` is early enough.
-  - The cap to use is `[image] max_pixels`, which `rule:core-classes/image-pixel-cap` has for the image component. `max_decompressed` does not fit, because its 64 MiB would refuse an image of 17 million pixels.
-  - Its way: a `maxPixels` in the options' `bound` (`wit/pdf.wit`, `extensions/pdf/manifest.json:11` and `:19`, `extensions/pdf/nvs/Document.nvs:99`, `crates/nvs-ext/src/typed/pdf.rs:73`, `extensions/pdf/src/lib.rs:634`),
-    set by the host for `render` and `renderFirst` (`crates/nvs-ext/src/builtin.rs:203`, called at `crates/nvs-cli/src/extensions.rs:1170`). `merge`, `read` and `readText` place no image.
-  - Write the test first, in `extensions/pdf/tests/images.rs`: a PNG whose header states 20,000 by 20,000 pixels ends with `Parse`, and the message names the key. Then one for the clamp in `crates/nvs-ext/tests/builtin.rs`.
-  - Then the two rules, the help, a conformance case, and an entry in `changes.json` with no vector, because only the request itself is affected.
+- [ ] **A raster image placed in a PDF render has no pixel cap.** Start at `extensions/pdf/src/layout/image.rs:413`. The last session read every way to a decoder and designed the fix. It changed no code and ran no test.
+  - The ways in, all in `krilla` 0.8.2, `krilla-svg` 0.8.1, `resvg` 0.47 and `gif` 0.14.2, read and not run:
+    - A PNG, a GIF or a WebP of an `<img>` or a background. Its decode is deferred until the file is written, and `Image::size()` is known before it. A JPEG there is copied compressed, so it needs no cap.
+    - An image inside an SVG, also in a nested SVG. `krilla-svg` calls the same `Image::from_*`. An SVG filter draws through `resvg`, which decodes a JPEG in full too, so each JPEG inside an SVG needs the cap.
+      Both resolvers of `svg` (`image.rs:467`) see each such image, and a nested SVG goes through the outer `resolve_data`. Build the `krilla` `Image` there for its size, and put the error into `refused`.
+    - A GIF whose first frame is larger than its screen. `Image::size()` reads the screen alone. `gif` ends a frame at 50 MB of RGBA, about 12.5 million pixels, so this passes only a lower cap.
+      `gif::Decoder::next_frame_info` gives the frame's size with no pixels. `gif` is in the lockfile already.
+    - A PNG glyph of an `@font-face` font (`src/text/glyph/bitmap.rs` of `krilla`). Check it where `extensions/pdf/src/write.rs:535` makes the `Font`, for the faces that are not the defaults:
+      `skrifa` 0.42 (`bitmap_strikes().glyph_for_size(Size::unscaled(), id)`), and only where the font has strikes, so an ordinary font pays nothing. An SVG's text uses the default fonts alone.
+  - The design: `max-pixels: option<u64>` in the `render-options` of `wit/pdf.wit`, beside `bound` and not in it, because `merge` and `read` share that record and place no image. `None` is the shipped `24 << 20`.
+    `Assets` (`extensions/pdf/src/assets.rs:28`) carries the cap, because `decode` and both passes have it already. The error is `Parse`, as for the other bounds of the component, and names `[image] max_pixels`.
+  - [ ] The field goes through `wit/pdf.wit`, `extensions/pdf/manifest.json` (`render`, `renderFirst` and their help), `extensions/pdf/nvs/Document.nvs:99`, `crates/nvs-ext/src/typed/pdf.rs` (`RenderOptions`) and `extensions/pdf/src/lib.rs` (`Options`, `lay_out`, `draw`, `document`).
+  - [ ] The host sets it: `cap_pixels` (`crates/nvs-ext/src/builtin.rs:155`) returns early for a class that is not the image component. Give it the PDF class, with one helper that finds the options for it and for `render_bound`. Its test goes beside
+    `the_host_clamps_the_bound_a_render_decodes_a_placed_pdf_under` (`crates/nvs-ext/tests/pdf.rs:774`).
+  - [ ] The tests, red before the check exists, in `extensions/pdf/tests/images.rs:1`: a PNG header of 20,000 by 20,000 pixels as an `<img>`, inside an SVG and inside a nested SVG, a JPEG inside an SVG, a GIF with a large frame under a low cap, and a font with an `sbix` table.
+  - [ ] The check for each way in, from `extensions/pdf/src/layout/image.rs:413` on. New direct dependencies change `extensions/pdf/Cargo.lock`, `Cargo.lock` and `fuzz/Cargo.lock`.
+  - [ ] `rule:core-classes/image-pixel-cap` and `rule:core-classes/pdf-render-has-no-io`, which says that the component adds no limit of its own. The help in `crates/nvs-config/src/default.toml:413`, `docs/examples/config/image-max_pixels/about.md` and
+    `docs/examples/novis/Pdf-Document/render/about.md`, which name `Novis\Image` alone or no cap. A conformance case beside `tests/conformance/novis/image-a-bomb-is-refused-before-it-is-decoded.nvst`, which has a PNG bomb in hex.
+  - [ ] An entry in `website/src/data/changes.json:3` with no vector, because only the request itself is affected.
 - [ ] **Close stage 9.** Start at `docs/goals/security-claims-audited.md:427`. Once the item above is done, set the stage's status to `done` in the front matter. Stage 10 is next.
 
 ### Backlog
