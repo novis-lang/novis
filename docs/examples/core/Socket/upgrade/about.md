@@ -12,5 +12,10 @@ ones the request also has. `on:` can only be `"here"`, so `on: "worker"` does no
 Only a request that asks for a WebSocket can be upgraded. Any other request throws a
 `RuntimeError`, and so does a second call in the same request.
 
+A browser sends your visitor's cookies with a WebSocket request, even from another website. So a
+WebSocket request from another website gets the status `403`, and your program does not run. To
+allow other websites, declare a route for the WebSocket and write `csrf: false` in its
+`#[Core\Access]`.
+
 **The examples below** open a connection that runs a file, show the error for a normal page
 request, and open a chat connection only for a signed-in user.

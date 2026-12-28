@@ -3,6 +3,22 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Socket::upgrade"
+      ],
+      "text": "A WebSocket request from another website now gets the status `403`, also in a program without routes. Before, only a request that matched a route was checked. Another website could then open a WebSocket with the cookies of your visitor. To allow other websites, declare a route with `csrf: false`."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Socket::upgrade"
+      ],
+      "text": "A WebSocket request must now be a complete one. It is a `GET` request with `Upgrade: websocket` and `Connection: Upgrade`, and it has no body. For any other request, `Core\\Socket::upgrade` throws a `RuntimeError`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "tools:server/nvs-serve"

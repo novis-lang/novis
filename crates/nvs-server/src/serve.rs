@@ -1992,10 +1992,10 @@ async fn streamed_before_ended(
 /// so nothing is waiting for it.
 ///
 /// The handshake is read off the request rather than assumed: `hyper` framing
-/// an upgrade says the connection can be taken over, and a
-/// `Sec-WebSocket-Key` with version 13 says a WebSocket is what asked. A
-/// request missing either is offered no slot at all, so it cannot upgrade and
-/// is answered as the ordinary request it is.
+/// an upgrade says the connection can be taken over, and
+/// [`websocket_opening`] says a WebSocket is what asked. A request that fails
+/// either is offered no slot at all, so it cannot upgrade and is answered as
+/// the ordinary request it is.
 ///
 /// The event stream's `200 text/event-stream` is written here and never by the program that
 /// asked for one: the request's own answer is replaced by [`event_stream`],
@@ -2501,21 +2501,19 @@ where
         // one on a request it framed an upgrade for and on no other.
         //
         // **`hyper`'s answer is necessary and RFC 6455's opening is the rest of
-        // it.** `hyper` frames an upgrade for any `Connection: Upgrade`, so what
-        // it says is that this connection *can* be taken over — not that a
-        // WebSocket is what asked. A handshake with no `Sec-WebSocket-Key` has
-        // nothing to derive an accept from, and one naming a version other than
-        // 13 speaks a framing this server does not: neither is offered the slot,
-        // so the program answers it as the ordinary request it is and the peer
-        // reads a status that is not `101`, which is RFC 6455's own spelling of
-        // a refused handshake. No `426` and no negotiation — there is one
-        // version, and a door that bargained would be a second handshake to keep
-        // correct.
+        // it.** `hyper` frames an upgrade for any `Upgrade` header, so what it
+        // says is that this connection *can* be taken over — not that a
+        // WebSocket is what asked. A request [`websocket_opening`] does not
+        // accept is offered no slot, so the program answers it as the ordinary
+        // request it is and the peer reads a status that is not `101`, which is
+        // RFC 6455's own spelling of a refused handshake. No `426` and no
+        // negotiation — there is one version, and a door that bargained would be
+        // a second handshake to keep correct.
         let offered = request
             .extensions()
             .get::<hyper::upgrade::OnUpgrade>()
             .is_some()
-            .then(|| websocket_opening(request.headers()))
+            .then(|| websocket_opening(request.method(), request.headers()))
             .flatten()
             .map(|accept| (nvs_runtime::UpgradeSlot::new(), accept));
         // `rule:concurrency/two-doors-one-isolate`'s event-stream cell. The arm
@@ -3872,14 +3870,32 @@ fn closing_refusal(status: StatusCode) -> Response<Answer> {
 /// the `Sec-WebSocket-Accept` this connection would answer with, and `None`
 /// where the request was not one.
 ///
-/// **Two headers decide it and no more.** The key is what the accept is derived
-/// from, so a handshake without one cannot be answered at all; the version is
-/// the framing that follows the `101`, and 13 is the only one RFC 6455 defines.
-/// `Connection` and `Upgrade` are deliberately not re-read here — `hyper`
-/// framing an upgrade *is* that question, already answered by the code that
-/// parses the request line, and a second reading is a second parser to keep in
-/// step.
-pub(crate) fn websocket_opening(headers: &header::HeaderMap) -> Option<String> {
+/// **Everything RFC 6455 § 4.2.1 names is read here.** `hyper` frames an upgrade for any
+/// `Upgrade` header on any verb, so it never says that a WebSocket asked. A
+/// proxy that reads the whole opening forwards a request that is none as an
+/// ordinary one, and a `101` to it would leave the two disagreeing on what the
+/// bytes after it are. So the verb is `GET`, `Upgrade` names `websocket`,
+/// `Connection` names `upgrade`, the version is 13, and there is a key to
+/// derive the accept from.
+///
+/// **An opening has no body.** The bytes of one would be read as frames, so a
+/// request that declares any is no opening. `Content-Length: 0` declares none.
+pub(crate) fn websocket_opening(
+    method: &hyper::Method,
+    headers: &header::HeaderMap,
+) -> Option<String> {
+    let bodiless = !headers.contains_key(header::TRANSFER_ENCODING)
+        && headers
+            .get_all(header::CONTENT_LENGTH)
+            .iter()
+            .all(|length| length.as_bytes() == b"0");
+    if method != hyper::Method::GET
+        || !bodiless
+        || !names_token(headers, &header::UPGRADE, b"websocket")
+        || !names_token(headers, &header::CONNECTION, b"upgrade")
+    {
+        return None;
+    }
     let thirteen = headers
         .get("sec-websocket-version")
         .is_some_and(|version| version.as_bytes() == b"13");
@@ -3889,6 +3905,16 @@ pub(crate) fn websocket_opening(headers: &header::HeaderMap) -> Option<String> {
     headers
         .get("sec-websocket-key")
         .map(|key| crate::socket::accept_key(key.as_bytes()))
+}
+
+/// Whether a line of the header `name` lists `token`, without regard to case.
+fn names_token(headers: &header::HeaderMap, name: &header::HeaderName, token: &[u8]) -> bool {
+    headers.get_all(name).iter().any(|value| {
+        value
+            .as_bytes()
+            .split(|&byte| byte == b',')
+            .any(|listed| listed.trim_ascii().eq_ignore_ascii_case(token))
+    })
 }
 
 /// `101`, and the three field lines RFC 6455 answers an opening with.
@@ -5614,7 +5640,7 @@ pub(crate) mod tests {
     /// after it on the same connection does.
     ///
     /// **The middle one is the narrow half of the rule.** `hyper` frames an
-    /// upgrade for any `Connection: Upgrade`, which answers "can this
+    /// upgrade for any `Upgrade` header, which answers "can this
     /// connection be taken over" and not "did a WebSocket ask": a handshake
     /// with no `Sec-WebSocket-Key` has no accept to answer with, so the door
     /// offers nothing and the program answers it as the ordinary request it is.
@@ -5643,7 +5669,7 @@ pub(crate) mod tests {
             let mut seen = String::new();
             read_until(&mut socket, "/chat offered", &mut seen);
             // The same framing with no key, which `hyper` frames an upgrade for
-            // just the same: it is a `Connection: Upgrade` and nothing more, so
+            // just the same: it has the `Upgrade` header and nothing more, so
             // the door has nothing to derive an accept from and offers nothing.
             socket
                 .write_all(
@@ -5805,8 +5831,48 @@ pub(crate) mod tests {
             .unwrap_or_else(|_| panic!("{whose} reported no number: {line}"))
     }
 
-    /// RFC 6455's opening handshake, written down once: the two field lines
-    /// `hyper` frames an upgrade for, and the two this door reads for itself.
+    /// RFC 6455 § 4.2.1: a request that lacks one part of the opening is no
+    /// opening, and neither is one with a body, whose bytes would be read as
+    /// frames.
+    #[test]
+    fn a_websocket_opening_is_whole_or_it_is_none() {
+        let whole = [
+            ("connection", "keep-alive, Upgrade"),
+            ("upgrade", "WebSocket"),
+            ("sec-websocket-version", "13"),
+            ("sec-websocket-key", KEY),
+        ];
+        let opens = |method: hyper::Method, fields: &[(&'static str, &'static str)]| {
+            let mut headers = header::HeaderMap::new();
+            for &(name, value) in fields {
+                headers.append(name, HeaderValue::from_static(value));
+            }
+            super::websocket_opening(&method, &headers).is_some()
+        };
+        let with = |field| [whole.as_slice(), &[field]].concat();
+
+        assert!(opens(hyper::Method::GET, &whole));
+        assert!(opens(hyper::Method::GET, &with(("content-length", "0"))));
+        for method in [hyper::Method::POST, hyper::Method::HEAD] {
+            assert!(!opens(method.clone(), &whole), "{method}");
+        }
+        for at in 0..whole.len() {
+            let mut fields = whole.to_vec();
+            let (name, _) = fields.remove(at);
+            assert!(!opens(hyper::Method::GET, &fields), "no {name}");
+        }
+        for (at, value) in [(0, "close"), (1, "h2c"), (1, "websockets"), (2, "8")] {
+            let mut fields = whole;
+            fields[at].1 = value;
+            assert!(!opens(hyper::Method::GET, &fields), "{value}");
+        }
+        for body in [("content-length", "6"), ("transfer-encoding", "chunked")] {
+            assert!(!opens(hyper::Method::GET, &with(body)), "{body:?}");
+        }
+    }
+
+    /// RFC 6455's opening handshake, written down once, as
+    /// [`websocket_opening`](super::websocket_opening) reads it.
     ///
     /// It carries no `Connection: close`, because an upgradable request may not
     /// also ask for the connection to end; the client closes the socket itself

@@ -148,10 +148,10 @@ pub(crate) fn read(text: &str) -> Result<Scripted, String> {
 /// Whether `nvs run --request` offers this request an upgrade slot: its
 /// `Upgrade` header names `websocket`.
 ///
-/// A served request is offered one when `hyper` framed an upgrade for it and
-/// it carries a `Sec-WebSocket-Key` of version 13. A request file describes a
-/// handshake that already succeeded, so the header that asks is the whole
-/// question here, and a file that leaves out the key still opens a connection.
+/// A served request is offered one when it is RFC 6455's whole opening. A
+/// request file describes a handshake that already succeeded, so the header
+/// that asks is the whole question here, and a file that leaves out the key
+/// still opens a connection.
 pub(crate) fn upgradable(inbound: &nvs_runtime::Inbound) -> bool {
     inbound.headers().any(|(name, value)| {
         name.eq_ignore_ascii_case("upgrade")

@@ -106,11 +106,13 @@ fn line(data: &[u8]) -> (&[u8], &[u8]) {
     }
 }
 
-/// Checks the server's answer to an opening with these two header values. Bytes
-/// that are no header value never reach the server's check, so they end this
-/// one.
+/// Checks the server's answer to an opening with these two header values, and
+/// with the `Connection` and `Upgrade` lines of every opening. Bytes that are
+/// no header value never reach the server's check, so they end this one.
 fn opening(version: Option<&[u8]>, key: Option<&[u8]>) {
-    let mut request = Request::builder();
+    let mut request = Request::builder()
+        .header("connection", "Upgrade")
+        .header("upgrade", "websocket");
     if let Some(version) = version {
         request = request.header("sec-websocket-version", version);
     }

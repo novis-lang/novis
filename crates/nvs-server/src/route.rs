@@ -55,10 +55,11 @@
 //! **An upgrade is checked on any verb, by its origin alone.** A browser opens
 //! a WebSocket with a `GET` that carries the visitor's cookies, so a page on
 //! another origin could otherwise hold a socket in the visitor's name. A request
-//! with an `Upgrade` header that matched a row is refused when its `Origin` is
-//! another origin, whatever the key says, because the handshake has no way to
-//! carry a token. The row's `csrf: false` turns this off as it turns off the
-//! write check, and a request with no `Origin` passes, as it does there.
+//! with an `Upgrade` header is refused when its `Origin` is another origin,
+//! whether or not a row matched it and whatever the key says, because the
+//! handshake has no way to carry a token. A row's `csrf: false` turns this off
+//! as it turns off the write check, and a request with no `Origin` passes, as it
+//! does there.
 //!
 //! **What a deployment that names no key gets, stated as the bound:** the origin
 //! half and not the token half. A request with no `Origin` header at all — every
@@ -84,9 +85,9 @@
 //! A request whose unit declares no route is matched against nothing and
 //! carries no match, which is `rule:routing/table-is-opt-in`'s opt-in rule; so is one whose
 //! program failed to compile, because the table is a product of the compile
-//! that did not happen. An unsafe verb that carries no match still gets the
-//! origin half: a write whose `Origin` names another origin is refused whether
-//! or not a row claimed it.
+//! that did not happen. An unsafe verb or an upgrade that carries no match still
+//! gets the origin half: one whose `Origin` names another origin is refused
+//! whether or not a row claimed it.
 //!
 //! **What it spends:** one walk of the table per request, and — for a matched
 //! one — what [`nvs_runtime::routes`] accounts for. Nothing is held past the
@@ -180,21 +181,21 @@ fn unmatched_write(inbound: &Inbound) -> bool {
     inbound.route().is_none() && UNSAFE_METHODS.contains(&inbound.method())
 }
 
-/// Whether this request asks to upgrade the connection over a row that did not
-/// write `csrf: false` — the cross-site WebSocket a browser opens with the
+/// Whether this request asks to upgrade the connection, unless it matched a row
+/// that wrote `csrf: false` — the cross-site WebSocket a browser opens with the
 /// visitor's cookies, which no verb check covers because the handshake is a
 /// `GET`.
 ///
 /// Any `Upgrade` header counts, whatever protocol it names: `hyper` frames an
 /// upgrade for every one of them, and reading the value would be a second parser
-/// of a question already answered. A request that matched nothing is not
-/// covered, for [`csrf_required`]'s reason: the opt-out is written on a route,
-/// and a program with no table has nowhere to write it.
+/// of a question already answered. A request that matched nothing is covered,
+/// as [`unmatched_write`] is: a program with no table reads the same cookies,
+/// and one whose socket other sites may open declares a route for it.
 fn upgrade_checked(inbound: &Inbound) -> bool {
     header(inbound, UPGRADE_HEADER).is_some()
         && inbound
             .route()
-            .is_some_and(|matched| matched.route().upgrade_checked())
+            .is_none_or(|matched| matched.route().upgrade_checked())
 }
 
 /// Where the door looks first for a presented token.
@@ -1119,6 +1120,10 @@ mod tests {
             // Nothing matched, so there is no route to have opted out.
             assert_eq!(
                 door(&arrived("GET", "/elsewhere", &[host, upgrade, elsewhere])),
+                Csrf::Refused
+            );
+            assert_eq!(
+                door(&arrived("GET", "/elsewhere", &[host, upgrade, own])),
                 Csrf::Passed
             );
         }

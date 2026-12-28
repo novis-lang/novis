@@ -13,9 +13,9 @@ pub fn urlencoded_field(encoded: &[u8], name: &str) -> Option<String> {
     crate::route::field(encoded, name)
 }
 
-/// The `Sec-WebSocket-Accept` a request with `headers` is answered with, or
+/// The `Sec-WebSocket-Accept` a `GET` with `headers` is answered with, or
 /// `None` where it does not open a WebSocket.
 #[must_use]
 pub fn websocket_opening(headers: &hyper::HeaderMap) -> Option<String> {
-    crate::serve::websocket_opening(headers)
+    crate::serve::websocket_opening(&hyper::Method::GET, headers)
 }

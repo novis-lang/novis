@@ -4547,8 +4547,10 @@ the query. **What it spends:** up to `[limits] request_body` per such request in
 that request, and bytes the handler's own form parse would have buffered anyway.
 
 **An upgrade is checked by its origin, on any verb.** A browser opens a WebSocket with a `GET` that
-carries the visitor's cookies, so a request asking to upgrade that matched a route is refused when its
-`Origin` names somewhere other than where it arrived, and passes with no `Origin`, as a write does. The
+carries the visitor's cookies, so a request asking to upgrade is refused when its `Origin` names
+somewhere other than where it arrived, and passes with no `Origin`, as a write does. No route needs to
+match, because a program with no table reads the same cookies. A program whose socket other sites may
+open declares a route for it, because the opt-out is written there. The
 token half does not apply to it, key or no key, because a browser's handshake cannot carry the token
 header; the write check a verb owes still follows, so an upgrade header takes nothing off it.
 
@@ -4580,6 +4582,8 @@ and a gate that throws leaves the empty `403`. A program that does not call `dis
   look the same as a protected one at compile time and at run time.
 - **Reading a multipart body for its `_csrf` field.** Every upload would be buffered before the check,
   up to `[limits] upload_total`, before anything decides whether to run it.
+- **An upgrade checked only where a route matched.** A program with no table has nowhere to write the
+  opt-out, and every other site could open a socket in the name of its signed-in visitors.
 - **A gate that lets a refused request through.** The exemption would then live in code a reviewer reads
   apart from the route. `csrf: false` on the route stays the only opt-out.
 
