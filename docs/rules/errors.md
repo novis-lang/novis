@@ -1412,7 +1412,8 @@ long name once and never reaches a door as written.
 than 98,301 bytes, which is the UTF-8 of the 32,767 UTF-16 units Windows opens, with a `RuntimeError`
 before anything copies it. Its resolution has one entry per folder and several copies of the text, so
 a path of 2 MiB took more than 50 MiB that no ask of the memory limit saw. The length is judged as
-written. `Core\Cap::has` answers `false` for such a path.
+written. `Core\Cap::has` answers `false` for such a path. The bare name of a program, such as `git`,
+has the same bound before it is looked up, because the lookup copies it for each folder of `PATH`.
 
 **On every platform, not only Windows.** A component's spelling and its resolution come apart on
 Windows by design: `foo.` opens `foo`, `CON` is a device in every directory, `file.txt::$DATA` opens

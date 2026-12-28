@@ -48,7 +48,7 @@
 
 use std::collections::HashSet;
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use nvs_runtime::capability::File;
 use nvs_runtime::{Ctx, Fault, ObjHeader, OwnedValue, ThrownClass, Value};
@@ -726,7 +726,13 @@ fn create_for_file(ctx: &mut Ctx, args: &[Value], limits: Limits) -> Result<Valu
         ))
     })?;
     let level = level_of(asked, CREATE_FOR_FILE)?;
-    let path = PathBuf::from(String::from_utf8_lossy(path).into_owned());
+    // A `string` is UTF-8, so this copies nothing. The name of the part file is made of copies of
+    // the path, so its length is judged before the door sees that name.
+    let path = String::from_utf8_lossy(path);
+    if let Some(message) = nvs_runtime::capability::relative(Path::new(&*path), CREATE_FOR_FILE) {
+        return Err(Fault::thrown(message));
+    }
+    let path = PathBuf::from(path.into_owned());
     let Some(file_name) = path.file_name() else {
         return Err(Fault::thrown(format!(
             "{CREATE_FOR_FILE}: the path \"{}\" does not end with a file name.",
@@ -910,8 +916,6 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use nvs_runtime::NvsStr;
 
     use super::*;
@@ -1274,6 +1278,45 @@ mod tests {
         ];
         assert!(
             past.iter().all(|(_, past)| *past < 512 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
+    /// A path longer than any system opens is refused before `extract` or `createForFile` copies
+    /// it. The path has 2 MiB, and an archive with no entry is enough to reach the destination.
+    // covers: Core\Zip::extract
+    // covers: Core\Zip::createForFile
+    #[test]
+    #[cfg_attr(miri, ignore = "reads megabytes 32 times")]
+    fn a_long_path_of_an_archive_stops_before_it_is_copied() {
+        use crate::tests::limit::most_past_the_limit_under;
+
+        let config = crate::tests::granting("[capabilities.fs]\nread = true\nwrite = true\n");
+        let path = OwnedValue::text(&format!("/{}", "a".repeat(2 << 20)));
+        let mut empty = b"PK\x05\x06".to_vec();
+        empty.resize(22, 0);
+        let archive = OwnedValue::bytes(NvsStr::new(&empty));
+        let bound = Value::uint(1000);
+        let past = [
+            (
+                "extract",
+                most_past_the_limit_under(
+                    &config,
+                    crate::zip::nvs_core_zip_extract::HELPER,
+                    &[archive.get(), path.get(), bound, bound],
+                ),
+            ),
+            (
+                "createForFile",
+                most_past_the_limit_under(
+                    &config,
+                    nvs_core_zip_create_for_file::HELPER,
+                    &[path.get(), Value::uint(6)],
+                ),
+            ),
+        ];
+        assert!(
+            past.iter().all(|(_, past)| *past < 64 << 10),
             "bytes past the limit: {past:?}"
         );
     }

@@ -1936,6 +1936,9 @@ pub fn temp_root(config: Option<&nvs_config::Config>) -> Option<PathBuf> {
 /// the configuration loaded. Every other path that does not start at a root is refused by
 /// [`require`].
 ///
+/// A bare name is held to [`PATH_BYTES`] before the lookup, because the lookup copies it for each
+/// folder of `PATH`. [`resolve`] judges the length of every other path.
+///
 /// The capability is asked **first**, before the target's kind, so the rule every other door here
 /// states holds without an exception: the grant is consulted before anything else is looked at.
 /// Both refusals are the same catchable class, since neither is a condition a program can recover
@@ -2032,6 +2035,9 @@ pub fn exec_with(
                     member,
                 )));
             }
+            if let Some(message) = long_refusal(program, member) {
+                return Err(Fault::thrown(message));
+            }
             found = nvs_config::capability::on_path(name).ok_or_else(|| {
                 Fault::thrown_as(
                     ThrownClass::Io,
@@ -2108,6 +2114,9 @@ pub fn exec_judged(
                 Scope::Path(program),
                 member,
             )));
+        }
+        if let Some(message) = long_refusal(program, member) {
+            return Err(Fault::thrown(message));
         }
     } else {
         require(ctx, Cap::ProcessExec, Scope::Path(program), member)?;
@@ -2255,12 +2264,14 @@ fn start(
 /// `:` is an alternate stream and goes, and then every trailing dot and space goes. `say.bat.`,
 /// `say.bat ` and `say.bat::$DATA` all start `say.bat`, so all three are refused, on every platform
 /// for the rule's reason.
-fn shell_target(program: &Path) -> Option<String> {
+fn shell_target(program: &Path) -> Option<&'static str> {
     let name = program.file_name()?.to_str()?;
     let name = name.split(':').next().unwrap_or(name);
     let name = name.trim_end_matches(['.', ' ']);
-    let extension = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
-    matches!(extension.as_str(), "bat" | "cmd" | "ps1").then_some(extension)
+    let extension = Path::new(name).extension()?;
+    ["bat", "cmd", "ps1"]
+        .into_iter()
+        .find(|shell| extension.eq_ignore_ascii_case(shell))
 }
 
 /// What a door reports when the operating system refuses something the capability allowed: an
@@ -2955,7 +2966,7 @@ mod tests {
             ("/srv/say.bat. :x", "bat"),
         ] {
             assert_eq!(
-                shell_target(Path::new(target)).as_deref(),
+                shell_target(Path::new(target)),
                 Some(named),
                 "`{target}` starts a `.{named}` file on Windows"
             );

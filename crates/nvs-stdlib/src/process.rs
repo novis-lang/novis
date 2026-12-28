@@ -3298,6 +3298,56 @@ mod tests {
         assert!(past.is_empty(), "bytes past the limit: {past:?}");
     }
 
+    /// The name of a program that no path separator is in is refused by its length before the
+    /// folders of `PATH` are searched for it, and before a message quotes it. So is one in a test
+    /// that answers its commands. Each of these names has 2 MiB.
+    // covers: Core\Process::run
+    // covers: Core\Process::spawn
+    #[test]
+    #[cfg_attr(miri, ignore = "reads megabytes 128 times")]
+    fn a_long_program_name_stops_before_it_is_copied() {
+        use crate::tests::limit::most_past_each_limit;
+
+        let config = granting("[capabilities.process]\nexec = true\n");
+        let argv = OwnedValue::from(NvsArray::new());
+        let mut past = Vec::new();
+        for (what, name) in [
+            ("a name", "a".repeat(2 << 20)),
+            ("a shell target", format!("{}.bat", "a".repeat(2 << 20))),
+        ] {
+            let name = OwnedValue::text(&name);
+            let args = [
+                name.get(),
+                argv.get(),
+                Value::null(),
+                Value::null(),
+                Value::null(),
+            ];
+            for armed in [false, true] {
+                for (member, helper) in [
+                    ("run", super::nvs_core_process_run::HELPER),
+                    ("spawn", super::nvs_core_process_spawn::HELPER),
+                ] {
+                    let most = most_past_each_limit(Some(&config), |ctx| {
+                        if armed {
+                            ctx.faked_http_mut()
+                                .answer_process(nvs_runtime::ProcessAnswer {
+                                    path: "other".to_owned(),
+                                    stdout: Vec::new(),
+                                    stderr: Vec::new(),
+                                    exit_code: 0,
+                                });
+                        }
+                        assert!(nvs_runtime::call(helper, ctx, &args).is_err());
+                    });
+                    past.push((member, what, armed, most));
+                }
+            }
+        }
+        past.retain(|(_, _, _, past)| *past > 64 << 10);
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
+    }
+
     /// What `ctx` holds pending, as `<class>: <message>`.
     fn thrown(ctx: &mut Ctx) -> String {
         let class = ctx.pending_class().unwrap_or_default();

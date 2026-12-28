@@ -14000,7 +14000,9 @@
       "path": "a path longer than any system opens is refused before a door copies it",
       "state": "guarded",
       "guards": [
-        "test:crates/nvs-stdlib/src/io.rs::a_long_path_stops_before_it_is_copied"
+        "test:crates/nvs-stdlib/src/io.rs::a_long_path_stops_before_it_is_copied",
+        "test:crates/nvs-stdlib/src/process.rs::a_long_program_name_stops_before_it_is_copied",
+        "test:crates/nvs-stdlib/src/zip/write.rs::a_long_path_of_an_archive_stops_before_it_is_copied"
       ]
     },
     {

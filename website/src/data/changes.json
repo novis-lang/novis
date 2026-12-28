@@ -5,6 +5,19 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Process::run",
+        "Core\\Process::spawn",
+        "Core\\IO::walk",
+        "Core\\Zip::extract",
+        "Core\\Zip::createForFile"
+      ],
+      "text": "The name of a program can now have at most 98,301 bytes, as a path can. `Core\\IO::walk`, `Core\\Zip::extract` and `Core\\Zip::createForFile` check the length of a path before they copy it. Before, a name or a path of 2 MB could use up to 13 MB more than the `memory` limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Http\\Response::header",
         "Core\\Http\\Response::headers",
         "Core\\Http\\Stream::header",

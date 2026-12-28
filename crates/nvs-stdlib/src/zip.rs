@@ -2029,9 +2029,12 @@ nvs_runtime::nvs_helper! {
         let mut archive = Archive::of(ctx, args, EXTRACT)?;
         let entries = directory(ctx, &mut archive)?;
 
-        let named = PathBuf::from(String::from_utf8_lossy(destination).into_owned());
-        nvs_runtime::capability::create_dir(ctx, &named, EXTRACT)?;
-        let root = nvs_runtime::capability::canonicalize(ctx, &named, EXTRACT)?;
+        // A `string` is UTF-8, so this copies nothing before the door refuses a path that is too
+        // long.
+        let destination = String::from_utf8_lossy(destination);
+        let named = Path::new(&*destination);
+        nvs_runtime::capability::create_dir(ctx, named, EXTRACT)?;
+        let root = nvs_runtime::capability::canonicalize(ctx, named, EXTRACT)?;
 
         // The entries are placed through `bounded_loop`, so the walk polls the
         // request's deadline once every 256 entries. An archive of many empty

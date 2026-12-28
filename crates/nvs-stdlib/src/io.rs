@@ -4849,11 +4849,12 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_io_walk(ctx, args: [2]) {
         let written = text(&args[0], "walk", "path")?;
         let skip = skip_patterns(&args[1])?;
-        let root = PathBuf::from(written);
-        let names = nvs_runtime::capability::read_dir(ctx, &root, WALK_MEMBER)?;
+        // The door refuses a path that is too long, so the copies are made after it.
+        let root = Path::new(written);
+        let names = nvs_runtime::capability::read_dir(ctx, root, WALK_MEMBER)?;
         let key = ctx.hold_open_reader(Box::new(Walker {
             frames: vec![Frame {
-                folder: root,
+                folder: root.to_path_buf(),
                 prefix: String::new(),
                 names: names.into_iter(),
             }],
@@ -7746,7 +7747,8 @@ mod tests {
     /// folders or quotes it. Each of these paths has megabytes, as a visitor may send them.
     // covers: Core\IO::within
     // covers: Core\IO::exists
-    #[cfg_attr(miri, ignore = "reads megabytes 96 times")]
+    // covers: Core\IO::walk
+    #[cfg_attr(miri, ignore = "reads megabytes 144 times")]
     #[test]
     fn a_long_path_stops_before_it_is_copied() {
         use crate::tests::limit::most_past_the_limit_under;
@@ -7755,6 +7757,7 @@ mod tests {
         let (_dir, path) = scratch("long-path.txt");
         let base = path.parent().expect("a file has a folder");
         let base = OwnedValue::text(spelled(base));
+        let no_patterns = OwnedValue::from(nvs_runtime::NvsArray::new());
         let mut past = Vec::new();
         for (what, text) in [
             ("many folders", "a/".repeat(1 << 20)),
@@ -7779,6 +7782,15 @@ mod tests {
                     &config,
                     nvs_core_io_exists::HELPER,
                     &[Value::int(0), whole.get()],
+                ),
+            ));
+            past.push((
+                "walk",
+                what,
+                most_past_the_limit_under(
+                    &config,
+                    nvs_core_io_walk::HELPER,
+                    &[whole.get(), no_patterns.get()],
                 ),
             ));
         }

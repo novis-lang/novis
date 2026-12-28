@@ -4351,8 +4351,16 @@ time. A crossing is bounded by the hostcall fuel, which is what the request has 
 starts, and the call asks the request's memory after it lowers the arguments and again after it
 lifts the results. A request over its ceiling at either point ends at the memory limit. Each copy of
 an argument is asked for before it is made, because one text in many entries of an array is one copy
-per entry (`an_argument_that_crosses_stops_at_the_memory_limit`). So a 40 MiB
-result is 40 MiB of the request's memory, not 80. Only guest linear memory, which is mapped and not
+per entry (`an_argument_that_crosses_stops_at_the_memory_limit`). The conversion of a result asks before
+each list, shape and name it makes, because the guest's form of the result still exists beside it. The
+message of an `err` moves (`a_result_that_crosses_stops_at_the_memory_limit`). wasmtime counts a list
+at one slot per entry, and the host takes at least four for a list of one entry and more for one of
+records. So a dynamic call divides its fuel by the most host bytes that one unit stands for in the type
+of its result (`crates/nvs-ext/src/lifted.rs`). A result with no list keeps all of the fuel. The ratio is
+read once per extension. A component may also cross its texts as UTF-16, where the host's text takes up
+to 4.5 times what wasmtime counts. The loader finds that in the file, and the fuel of such an extension
+is always divided by at least five. So a 40 MiB
+text is 40 MiB of the request's memory, not 80. Only guest linear memory, which is mapped and not
 allocated, is charged by hand. A
 host import that allocates a size the guest chose asks what the request has left before it allocates:
 random bytes, `as-bytes` on a lent file or a byte string, `as-string`, `key` with a text key, `append`
@@ -4392,6 +4400,13 @@ of a `list<u8>`, so a PDF of a few megabytes briefly holds over a hundred megaby
 memory. That is the
 dynamic crossing's cost on the request path, paid once per call; a typed crossing for `bytes` is what
 would lower it, at the price of a second conversion path.
+
+**Declined:** refusing a component whose texts are UTF-16. Some toolchains write no other text, and
+their extensions are correct. The division costs them a text past a fifth of what the request has left.
+
+**Declined:** one ratio for every result. The largest one is that of a list of small records, and it
+would refuse a long text that fits. The bound by type still refuses some results that fit, such as a list of a
+few very long texts past a quarter of what the request has left.
 
 `nvs_ext::call` charges every growth to a `Budget` and traps a guest past its CPU deadline or the
 least of the three memory limits (`crates/nvs-ext/tests/call.rs`). `nvs_ext::call::afford` is the check
