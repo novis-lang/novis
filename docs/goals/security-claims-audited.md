@@ -234,6 +234,12 @@ the request has a limit. It costs a program that reads many names of such a head
 **The user restarts the WSL distro.** When `novis-test` gives I/O errors, the user quits Docker Desktop and runs `wsl --shutdown`, and
 keeps about 30 GB free on C: for the build. No session stops the distro. Until it works, sessions do work that needs no Linux.
 
+**An upgrade from another origin is a 403 with or without a route.** A program with no route table reads the same cookies. It costs a program whose
+socket other sites may open one route with `csrf: false`. `rule:security/csrf-is-on-by-default` has the reason and the declined way.
+
+**A redirect hop asks each TLS grant again, and it presents no client certificate to another origin.** The refusal is a `RuntimeError`, because the origin chose the
+host. Declined: dropping the relaxation at the hop, because a private CA of two hosts would then fail with no word on why. It costs one test of four slots per hop.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -385,7 +391,7 @@ start. `rule:config/cache-shared-is-the-grant-over-the-configured-store` has the
 
 ### 8. every protocol and platform default is the safe one
 
-- [ ] Request heads and bodies: a proxy in front and this server never disagree on where a request ends
+- [x] Request heads and bodies: a proxy in front and this server never disagree on where a request ends
   (`crates/nvs-server/src/heads.rs:1`).
 - [ ] Cookies, sessions, CSRF, CORS, redirects and the response headers of `crates/nvs-server/src/secure.rs:1`.
 - [ ] TLS and SSH: versions, names, host keys and every setting that relaxes a check.
@@ -503,6 +509,18 @@ throws for a missing job was corrected with the fix. Clippy and `bun nv security
 Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its own list of what may be red here.
 
 ### What may be red
+
+From the second session of stage 8:
+
+- **The WebSocket opening and the redirect hop.** The build and clippy are green. These ran by name and are green:
+  `a_websocket_opening_is_whole_or_it_is_none`, `only_an_upgradable_request_is_offered_a_slot` (`serve.rs`),
+  `a_cross_origin_upgrade_is_refused_unless_its_route_opted_out` (`route.rs`), `a_redirect_to_a_host_without_the_tls_grant_is_refused`
+  (`http.rs`) and `a_redirect_to_another_origin_presents_no_client_certificate` (`http/transport.rs`), with 13 older tests beside the last two.
+  - The two redirect tests were red on the old code. The two WebSocket ones were not run on it.
+  - Not run: the seeds of the fuzz check `socket_handshake`, whose opening has two more headers now, `env_context.rs` and `live_edit.rs` of
+    `crates/nvs-cli/tests`, which open a WebSocket, `the_request_smuggling_suite_passes`, and the attacks and examples. None is known to be red.
+  - The stamp of `docs/examples/core/Socket/upgrade/about.md` was not renewed, so `bun nv site --check stale` may name it.
+  - The two rows of `heads.rs` and `forwarded.rs` are `guarded` by tests that a reader opened. They did not run in this session.
 
 From the first session of stage 8:
 
@@ -2502,19 +2520,21 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 7 are done, and stage 8 has started. No decision is open. The register is unchanged: 87 `unexamined` rows of stage 8
-and 25 of stage 9. No row of stage 8 is `guarded` yet, also where its reading is done.
+Stages 1 to 7 are done, and stage 8 goes on. No decision is open. The register has 85 `unexamined` rows of stage 8 and 25 of stage 9.
 
-- **Done:** a shared store on another machine with no TLS or no password starts with the warning `W1041` (`advise_exposed`,
-  `crates/nvs-config/src/store.rs`).
-- **Done:** a `#` in the request line is a `400`. `hyper` dropped it, so a proxy could read another path. Its entry has a vector. A
-  `Content-Length` or `Transfer-Encoding` line over 64 bytes is a `400` for its own request, and not for the next one.
-- Three `reader` subagents read the heads, the headers with CSRF and cookies, and the 67 defaults. Their findings are below.
-  **Nobody doubted them**, and the session read only the code that it names as read. Nothing of them was run.
+- **Done:** a WebSocket opening from another origin is a `403` with or without a route, and an opening is RFC 6455's whole one with no body
+  (0b543b2c41). Its entry has a vector.
+- **Done:** a redirect hop asks each `[capabilities.tls]` grant for its own host, and a client certificate goes to no other origin. Before,
+  `judge_trust` ran for the first URL alone. One `Explore` searched for the cause and named no second place. It did not open `push_send`,
+  `tool_get` and the package index.
+- **Done:** a second reader found no head or body on which `heads.rs` and `hyper` differ, and no way for a client to choose its address.
+  Both rows are `guarded`.
+- The headers, CORS and cookies have their second reader, and TLS and SSH have their first. Their findings are below. The session read
+  only the event stream's part of `serve.rs` (`:2990` to `:3125`) and the redirect code.
 
 What ran and what may be red is at the start of § *The record for the full gate* § *What may be red*.
 
-`bun nv site --check changes` was red with about 190 lines of older entries. It did not run in this session. The goal's end settles them.
+`bun nv site --check changes` is red with older entries. The goal's end settles them.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test,
 `every_malformed_wire_request_kind_grows_nothing`. The sweep names the run until a push.
@@ -2525,39 +2545,46 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 ### Next
 
-Stage 8, the defaults. Use the split of the standing decisions. The first readers are done for the first three items, so send the second
-one, which doubts. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
+Stage 8, the defaults. Use the split of the standing decisions. A hole needs its search for the same cause, its test, its fix, and an entry with
+a CVSS 4.0 vector.
 
-**Take first:** the two WebSocket items. They share `crates/nvs-server/src`.
+**Take first:** the response headers. Two readers agree on them, so each needs its test and its fix.
 
-- [ ] **A WebSocket opening from another origin passes where no route matched.** Start at `crates/nvs-server/src/route.rs:193`
-  (`upgrade_checked`) and `:281` (`csrf`). The session read this code, and the rule and a test state it as meant. An unmatched write gets the
-  origin check already, so the recommendation is the same for an unmatched upgrade. The opt-out is then a route with `csrf: false`.
-  - The published chat `docs/examples/core/Socket/upgrade/03-a-chat-for-signed-in-users.nvs` signs in by cookie and has no route.
-  - Change the last assertion of the loop in `a_cross_origin_upgrade_is_refused_unless_its_route_opted_out` (`route.rs`), the paragraph
-    *An upgrade is checked by its origin* of `rule:security/csrf-is-on-by-default`, the module doc of `route.rs`, and the pages of
-    `Core\Socket::upgrade`.
-- [ ] **The WebSocket opening checks only the version and the key.** Start at `crates/nvs-server/src/serve.rs:2514` and `:3882`
-  (`websocket_opening`). RFC 6455 § 4.2.1 wants `GET`, `Upgrade: websocket` and `Connection: Upgrade`. Also refuse an opening with a
-  body, whose bytes could be read as frames (a guess, not run). `crates/nvs-fuzz-checks/src/socket_handshake.rs:112` calls it with headers
-  alone. A text search found no test in the tree whose opening lacks the two headers, except perhaps `crates/nvs-cli/tests/live_edit.rs`.
-- [ ] **Mark the rows of `heads.rs` and `forwarded.rs`** after a doubter agreed. Start at `crates/nvs-server/src/heads.rs:528`. Guards:
-  `the_request_smuggling_suite_passes` (`serve.rs`), the tests of `heads.rs`, and
-  `client_ip_and_scheme_come_from_the_peer_unless_a_trusted_proxy_asserted` and `the_four_defects_resolve_four_ways` (`forwarded.rs`).
-  - Open: `X-Forwarded-For: \x80, 203.0.113.9` is a `400`, although the token to use is good (`forwarded.rs:402`). It hurts only its sender.
-  - Open: the debug listener is a second `hyper` server with no scanner (`crates/nvs-cli/src/debug/listen.rs:542`). Judge who reaches it.
-- [ ] **The response headers, CORS, CSRF and cookies.** Judge these suspects, from `crates/nvs-server/src/serve.rs:3070` on:
-  - A request that narrows `http.cors.*` or `http.headers.*` and then opens an event stream gets the policy of the file (`serve.rs:3070`,
-    `:3110`; `switching` at `:3031` too).
-  - The session cookie's line skips the check for `;` in `[http.cookies] path` (`crates/nvs-stdlib/src/session.rs:1900`).
-  - `origins = ["null"]` with `credentials = true` is accepted (`crates/nvs-server/src/cors.rs:321`), so a sandboxed frame reads.
-  - The default session cookie `nvsid` has no `__Host-` prefix (`crates/nvs-config/src/defaults.rs:229`), so a sibling subdomain can plant one.
-  - No HSTS on the `400` and `431` of an `https` request (`serve.rs:2346`, `:2378`), and no safe headers on the metrics listener
-    (`crates/nvs-server/src/prometheus.rs:175`) or on an answer that `hyper` writes itself.
-  - Stated by the rules, by one reader: `setHeader` may replace a safe header, no absolute lifetime of a session, and no expiry in a signed cookie.
+- [ ] **The response headers, CORS and cookies.** Start at `crates/nvs-server/src/serve.rs:3040`.
+  - **An event stream gets the policy of the file and not of its request.** `finished` (`:3646`) puts `RequestHttp` on the response, and
+    `answered = event_stream(body)`, `switching(..)`, `failed()` and `over_capacity()` replace that response. So a request that removed an
+    origin with `Core\Config::set` streams under the wider file. Take `RequestHttp` off before the first replacement and put it back at the
+    fill (`:3109`). The test to copy is `a_requests_own_header_settings_reach_its_response`.
+  - **`[http.cookies] path` is not checked for `;` or a control character** in the session cookie (`crates/nvs-stdlib/src/session.rs:1900`), at boot
+    (`validate`, `crates/nvs-config/src/http.rs`) or in `Config::set` (`stays_meaningful`, `crates/nvs-config/src/request.rs:547`). `addCookie` checks it
+    (`attributable`, `response.rs:1842`). The check belongs in `nvs-config`, for both.
+  - **`Core\Config::restore` skips the check of a pair** (`crates/nvs-config/src/request.rs:619`): set `origins` to a name, then `credentials`, then restore
+    `origins` to `*`. A browser refuses the result, so it fails closed.
+  - `origins = ["null"]` with `credentials = true` (`crates/nvs-server/src/cors.rs:321`) lets a sandboxed frame of any site read. No rule names it.
+    The recommendation is to refuse the pair at boot and in `set`.
+  - No safe headers on the metrics listener (`crates/nvs-server/src/prometheus.rs:157`) and on an answer that `hyper` writes itself, and no HSTS on the
+    `400` and `431` of a refused head. `rule:http-server/secure-headers-with-nothing-written` says every response. Fix the listener, and state
+    the bound for `hyper`'s own.
+  - The cookie `nvsid` has no `__Host-` prefix, so a sibling subdomain can plant its own live session. `Core\Session::regenerate` at the sign-in ends that,
+    and its card says so. The rule on session fixation claims more. Decide the default name or correct the rule.
   - `docs/rules/security/a-session-id-the-store-did-not-issue-is-rejected.md` names a test that does not exist. The real one is
     `the_first_use_opens_a_held_record_…` (`session.rs:5134`).
-  - Not read: `statics.rs` (uploaded HTML or SVG in a public folder), and whether `echo` refuses `tainted` text.
+  - Safe by the second reader: the static files, a redirect of the program and the `308` of the door. No test has a trailing dot or a short name
+    of Windows for a static file.
+- [ ] **TLS and SSH.** Start at `crates/nvs-host/src/tls.rs:1`. The first reader is done, so send the second one for its suspects:
+  - A download or a listing over FTPS may be cut with no error: an end with no `close_notify` counts as the end of the data
+    (`crates/nvs-stdlib/src/file_transfer/ftp.rs:135`, `:713`). Not run.
+  - No test: bytes sent before the handshake of STARTTLS (`mail/smtp.rs:297`, `imap/session.rs:288`, `file_transfer/ftp.rs:464`,
+    `crates/nvs-ldap/src/conn.rs:332`), a wrong signature of the exchange hash in SSH (`crates/nvs-ssh/src/hostkey.rs:109`), the pools of LDAP and mail
+    split by trust, and an IP address as the name. The code is safe by reading.
+  - `crates/nvs-cli/src/debug/list.rs:373` is shipped and uses `classical_provider`, whose doc says that no shipped configuration does.
+  - The reader calls the rest safe and named a guard for most: versions, names, roots, pins, redirects, each database, Redis, the host key, its
+    algorithms and strict key exchange. It opened few of the tests.
+- [ ] **What the redirect fix left.** Start at `crates/nvs-stdlib/src/http.rs:2383`. The cards of `identity`, `tlsCa`, `tlsPin`, `tlsVerifyHost` and
+  `tlsVerify` do not name a redirect yet. The entry in `changes.json` names `Client::get` alone, and each other verb takes the same options.
+- [ ] **The debug listener is a second `hyper` server with no scanner** (`crates/nvs-cli/src/debug/listen.rs:542`). Each request needs a token, so a
+  smuggled one gets a `401`. Behind a proxy that shares connections and forwards a bare line feed, that extra answer could move the order of
+  the answers. Whether such a proxy exists is not known. Decide whether it takes the scanner of `heads.rs`.
 - [ ] **The 67 rows of the table `defaults`.** Start at `crates/nvs-config/src/defaults.rs:534`. A reader named a guard for most rows. Open each
   test before you use it, because a guard's row must be red when the default changes.
   - No test pins: `debug.listen`, `io.temp_root`, `log.format`, `opcache.file_cache_dir`, `session.long_lived`, `session.short_lived`,
@@ -2575,9 +2602,16 @@ one, which doubts. A hole needs its search for the same cause, its test, its fix
   - Judge as defaults: `regex.backtracking` is `allow`, `trace.propagate` sends the trace id to other hosts, `log.client_ip` is on, and
     `trace.sample = 0.0` still records where a client sends a sampled `traceparent`. No reader of `http.errors.detail` was found outside
     `nvs-config`. `[mail.<name>] tls` is plaintext on a port other than 465 with no credential (`crates/nvs-config/src/mail.rs:549`).
-- [ ] **TLS and SSH, then the other items of the stage.** Start at `crates/nvs-host/src/tls.rs:1`. No reader has them yet.
+- [ ] **The other items of the stage.** Start at `crates/nvs-stdlib/src/jwt.rs:1`. No reader has them yet: `Core\Jwt`, passkeys, passwords,
+  signatures, random values, `Core\Process`, and the headers of mail and HTTP.
 
 ### Backlog
+
+From stage 8, by a reader, not run:
+
+- `X-Forwarded-For: \x80, 203.0.113.9` is a `400` for its sender alone. A line of `X-Forwarded-Proto` that is no text is skipped and not read as `http`
+  (`crates/nvs-server/src/forwarded.rs:507`), which matters only for a proxy that appends, and the rule forbids that.
+- No test sends a bare CR, a NUL, `chunked, chunked` or a chunk size with a sign to the scanner and asserts the verdict.
 
 Left open when stage 7 closed:
 

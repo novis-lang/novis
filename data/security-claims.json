@@ -17102,13 +17102,23 @@
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-server/src/forwarded.rs",
       "path": "a client's own forwarding header is not believed",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/forwarded.rs::client_ip_and_scheme_come_from_the_peer_unless_a_trusted_proxy_asserted",
+        "test:crates/nvs-server/src/forwarded.rs::the_four_defects_resolve_four_ways"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-server/src/heads.rs",
       "path": "a proxy and this server find the same end of a request",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/serve.rs::the_request_smuggling_suite_passes",
+        "test:crates/nvs-server/src/heads.rs::a_repeated_length_and_a_bare_line_feed_are_refused_in_their_own_request",
+        "test:crates/nvs-server/src/heads.rs::a_body_the_scanner_cannot_follow_refuses_what_comes_after_it",
+        "test:crates/nvs-server/src/heads.rs::an_unreadable_framing_line_and_a_fragment_are_refused_in_their_own_request"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
