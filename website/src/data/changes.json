@@ -1801,6 +1801,13 @@
     },
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Response::startStream"
+      ],
+      "text": "The error log now shows at most the first 1024 bytes of the name that you give as `$mustEnd`. This error is logged when your program stops before it calls `end()` on the stream. Before, a very long name made a very long log line."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

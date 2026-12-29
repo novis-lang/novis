@@ -1401,7 +1401,7 @@
   "docs/examples/core/Response/sendText/about.md": "d008e88e7f3d39c1",
   "docs/examples/core/Response/setStatus/about.md": "55279396935d3f47",
   "docs/examples/core/Response/startStream/01-a-csv-download.nvs": "766b9cc67f343a44",
-  "docs/examples/core/Response/startStream/about.md": "e74d7e3c3cfd889f",
+  "docs/examples/core/Response/startStream/about.md": "d8af370a41e803f1",
   "docs/examples/core/Router-Match/attribute/01-a-setting-for-each-route.nvs": "9ddbf671e6db5895",
   "docs/examples/core/Router-Match/attribute/02-two-settings-on-one-method.nvs": "9ff0e3e7031f8ce3",
   "docs/examples/core/Router-Match/attribute/about.md": "6cc4095924799de3",
@@ -2814,7 +2814,7 @@
   "help:Core\\Response::sendJson": "c06694ca4f264d5a",
   "help:Core\\Response::sendSlotted": "d034dc4ec61adc91",
   "help:Core\\Response::sendText": "222976c75ef84359",
-  "help:Core\\Response::startStream": "bdc91a8ba81e3934",
+  "help:Core\\Response::startStream": "182782ee14c88141",
   "help:Core\\Router::dispatch": "9ca594efa279bfa1",
   "help:Core\\Router::methodsFor": "1d072e98321e7c20",
   "help:Core\\Router::url": "5bdd8881b2d1df29",
@@ -3888,5 +3888,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "a9c87422c0ae77f2",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "b0efa05c267a5aec",
-  "website/src/data/changes.json": "108065bcc109d4af"
+  "website/src/data/changes.json": "1c422e1706f71885"
 }

@@ -745,10 +745,11 @@ const STREAM_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "mustEnd",
-            desc: "A name for the body, such as the name of a download, or `null`. With a name, \
-                   the body is complete only after your program calls `end()` on the stream. If \
-                   the program stops before that, the body is cut off. The browser then shows a \
-                   failed download, and the error log names the body.",
+            desc: "A name for the body, such as the name of a download, or `null`. With `null`, \
+                   the body is complete when the program ends. With a name, your program must \
+                   call `end()` on the stream. If the program stops before that, the body is cut \
+                   off and the browser shows a failed download. The name is only used in the error \
+                   log, which then shows at most its first 1024 bytes.",
             shape: &[],
         },
     ],

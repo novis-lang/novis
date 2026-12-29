@@ -45340,7 +45340,7 @@
               },
               {
                 "name": "mustEnd",
-                "descHtml": "A name for the body, such as the name of a download, or <code>null</code>. With a name, the body is complete only after your program calls <code>end()</code> on the stream. If the program stops before that, the body is cut off. The browser then shows a failed download, and the error log names the body."
+                "descHtml": "A name for the body, such as the name of a download, or <code>null</code>. With <code>null</code>, the body is complete when the program ends. With a name, your program must call <code>end()</code> on the stream. If the program stops before that, the body is cut off and the browser shows a failed download. The name is only used in the error log, which then shows at most its first 1024 bytes."
               }
             ],
             "returnHtml": "A <code>Core\\Response\\Stream</code>. Call its <code>write()</code> method to send each part. Set the status and the headers before you call this method. Using this and <code>echo</code> in one response does not compile. A browser that reads this body with <code>EventSource</code> connects again when the body ends. For events that a page receives while it is open, use <code>Core\\Sse::upgrade</code>.",

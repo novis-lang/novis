@@ -2844,7 +2844,7 @@
     "Core\\Response::setStatus": "fa8659a32f7c98ac"
   },
   "docs/examples/core/Response/startStream/about.md": {
-    "Core\\Response::startStream": "917b350acef2de78"
+    "Core\\Response::startStream": "b5537bfa9dcc0d76"
   },
   "docs/examples/core/Response-Stream/end/about.md": {
     "Core\\Response\\Stream::end": "31955665c0ae58b8"
@@ -8418,7 +8418,7 @@
     "Core\\Response::setStatus": "c6558db5196b9733"
   },
   "help:Core\\Response::startStream": {
-    "Core\\Response::startStream": "bd24ffac7b57553e"
+    "Core\\Response::startStream": "eab70951f6414af3"
   },
   "help:Core\\Response\\Stream::end": {
     "Core\\Response\\Stream::end": "50b58eebb04a99c2"
