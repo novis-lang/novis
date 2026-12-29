@@ -5108,7 +5108,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-abi-probe"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "anyhow",
  "corosensei",
@@ -5134,7 +5134,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-cli"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "base64 0.23.1",
  "blake3",
@@ -5198,7 +5198,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-codegen"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "blake3",
  "cranelift",
@@ -5229,7 +5229,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-config"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "base64 0.23.1",
  "blake3",
@@ -5250,7 +5250,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-db"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -5275,7 +5275,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-diagnostics"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "anstyle",
  "blake3",
@@ -5287,7 +5287,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-ext"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "aes",
  "brotli 9.1.5",
@@ -5321,7 +5321,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-fmt"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "nvs-diagnostics",
  "nvs-repo",
@@ -5330,7 +5330,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-footprint"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "nvs-repo",
  "parking_lot 0.12.5",
@@ -5338,7 +5338,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-fuzz-checks"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "base64 0.23.1",
  "httparse",
@@ -5364,7 +5364,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-hir"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "ignore",
  "nvs-diagnostics",
@@ -5377,7 +5377,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-host"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "base64 0.23.1",
  "core_affinity",
@@ -5431,7 +5431,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-ir"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "blake3",
  "insta",
@@ -5448,7 +5448,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-ldap"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "crossbeam-channel",
  "nvs-host",
@@ -5458,7 +5458,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-lsp"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "blake3",
  "crossbeam-channel",
@@ -5514,7 +5514,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-render"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "serde",
  "serde_json",
@@ -5522,7 +5522,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-repo"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "nvs-footprint",
  "parking_lot 0.12.5",
@@ -5530,7 +5530,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-runtime"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "base64 0.23.1",
  "bitflags 2.13.2",
@@ -5559,7 +5559,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-serve-probe"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "clap",
  "parking_lot 0.12.5",
@@ -5567,7 +5567,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-server"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "base64 0.23.1",
  "crossbeam-channel",
@@ -5602,7 +5602,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-ssh"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "base64 0.23.1",
  "libcrux-ml-kem",
@@ -5614,7 +5614,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-stdlib"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "aes-gcm",
  "aes-kw",
@@ -5696,7 +5696,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-syntax"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "insta",
  "nvs-diagnostics",
@@ -5706,7 +5706,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-test"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "crossbeam-channel",
  "nvs-repo",
@@ -5715,7 +5715,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-types"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "blake3",
  "nvs-config",
@@ -5735,7 +5735,7 @@ dependencies = [
 
 [[package]]
 name = "nvs-zip-frame"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "crc32fast",
  "miniz_oxide 0.9.1",
