@@ -47,8 +47,8 @@ const BOUND: Duration = Duration::from_secs(60);
 /// The time between two readings of the heap.
 const POLL: Duration = Duration::from_millis(100);
 
-/// The bytes of a comment that makes a pass of the compile check longer than one reading.
-const LONG_PASS: usize = 8 << 20;
+/// The functions of a program whose compile takes many times as long as one reading of the heap.
+const LONG_PASS: usize = 8_000;
 
 /// How many readings at rest [`Served::at_rest`] takes before two in a row must have been equal.
 const REREADS: usize = 20;
@@ -756,40 +756,49 @@ fn an_idle_line_that_moves_nothing_counts_no_core_with_a_request_as_resting() {
 
 /// A `heap 1` reading says whether a pass of the compile check ran beside it, and one with no
 /// pass is the heap at rest. A reading in a pass was up to 2322 bytes above the rest, which is
-/// more than [`nvs_test::growth::OFFSET`]. Each `idle 1 0` line wakes the check, and the readings
-/// go on until one falls in a pass. A pass compares the content of each file, so the program ends
-/// with a comment of [`LONG_PASS`] bytes. Over a small program a pass on a loaded host ended before
-/// the first reading arrived, each time.
+/// more than [`nvs_test::growth::OFFSET`]. Each `idle 1 0` line wakes the check, and its reply may
+/// come after the pass ended, so those readings only prove the rest. Then the program is edited to
+/// one with [`LONG_PASS`] functions. The pass that finds the edit compiles it, which takes many
+/// times as long as one reading, so a reading falls in it.
 #[test]
 fn a_heap_reading_says_whether_a_pass_of_the_compile_check_ran() {
-    let program = format!("{}// {}\n", app("v0"), "x".repeat(LONG_PASS));
-    let served = Served::start("passes", "", &[("app.nvs", &program)]);
+    let served = Served::start("passes", "", &[]);
     served.past_the_long_idle();
     let rest = served.at_rest();
+    for _ in 0..REREADS {
+        served.line("idle 1 0");
+        let reply = served.line("heap 1");
+        let live = reply["live"]
+            .as_i64()
+            .expect("the reply has the live bytes");
+        assert!(
+            reply["passing"] == true || (live - rest).abs() <= nvs_test::growth::OFFSET,
+            "a reading outside a pass is {live}, and the rest is {rest}: {}",
+            served.said()
+        );
+    }
+    let mut functions = String::new();
+    for n in 0..LONG_PASS {
+        functions.push_str(&format!(
+            "\nfunction f{n}(int $n): int {{ return $n + {n}; }}"
+        ));
+    }
     let start = Instant::now();
+    let mut edits = 0;
     let mut passing = false;
     while !passing {
         assert!(
             start.elapsed() < BOUND,
-            "no reading fell in a pass within {BOUND:?}: {}",
+            "no reading fell in the pass of one of {edits} edits within {BOUND:?}: {}",
             served.said()
         );
+        edits += 1;
+        served.write(
+            "app.nvs",
+            &format!("{}{functions}\n", app(&format!("v{edits}"))),
+        );
         served.line("idle 1 0");
-        for _ in 0..4 {
-            let reply = served.line("heap 1");
-            let live = reply["live"]
-                .as_i64()
-                .expect("the reply has the live bytes");
-            if reply["passing"] == true {
-                passing = true;
-            } else {
-                assert!(
-                    (live - rest).abs() <= nvs_test::growth::OFFSET,
-                    "a reading outside a pass is {live}, and the rest is {rest}: {}",
-                    served.said()
-                );
-            }
-        }
+        passing = (0..4).any(|_| served.line("heap 1")["passing"] == true);
     }
 }
 
