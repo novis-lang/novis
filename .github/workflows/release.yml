@@ -347,6 +347,8 @@ jobs:
       # The tip may have moved while the matrix built — `main` takes commits from an unattended
       # loop. Rebasing is not enough: the notes must describe what is
       # actually being tagged, so they are re-rendered here rather than carried from `plan`.
+      # GitHub takes at most 125,000 characters as a release body, so `--body-out` writes a second
+      # file for the draft, shortened when the notes are longer. `CHANGELOG.md` gets all of them.
       - name: Take the current tip of main
         run: |
           set -euo pipefail
@@ -370,7 +372,7 @@ jobs:
       - name: Render the notes for what is actually being released
         env:
           VERSION: ${{ needs.plan.outputs.version }}
-        run: bun nv release --notes "$VERSION" --out "$RUNNER_TEMP/notes.md"
+        run: bun nv release --notes "$VERSION" --out "$RUNNER_TEMP/notes.md" --body-out "$RUNNER_TEMP/body.md"
 
       # The binaries and the extension are `github.sha`'s, and the tag is made on the release commit
       # this job adds to the tip. A commit that landed in between and changed shipped code would be in
@@ -444,7 +446,7 @@ jobs:
             --draft \
             --verify-tag \
             --title "Novis $VERSION" \
-            --notes-file "$RUNNER_TEMP/notes.md" \
+            --notes-file "$RUNNER_TEMP/body.md" \
             dist/SHA256SUMS dist/nvs-*
           echo "### Draft release \`$TAG\` is ready to review" >> "$GITHUB_STEP_SUMMARY"
           gh release view "$TAG" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"

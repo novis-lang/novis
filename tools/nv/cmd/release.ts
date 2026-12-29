@@ -139,6 +139,9 @@ const FORMATTER_SCOPE = "fmt";
 // so the first release would be the one that failed. `--max-per-section` raises it.
 export const SECTION_CAP = 100;
 
+/** The most characters a GitHub release body gets. GitHub's own limit is 125,000. */
+export const BODY_CAP = 120_000;
+
 // Suffix per runtime base. The default image has none, so `novis:0.4.1` is the one most people type.
 // The variant appends rather than prefixes, so `latest-debian` sorts beside `latest` in a registry.
 export const DOCKER_VARIANTS: Record<string, string> = { distroless: "", debian: "-debian" };
@@ -442,6 +445,37 @@ function bullet(entry: Entry, url: string): string {
   const link = url ? ` ([\`${short}\`](${url}/commit/${entry.sha}))` : ` (\`${short}\`)`;
   const scope = entry.scope ? `**${entry.scope}**: ` : "";
   return `- ${scope}${entry.clean}${link}`;
+}
+
+/**
+ * `notes` as the body of the GitHub release, at most `cap` characters. Notes that fit are returned as
+ * they are. Longer ones lose, in this order and only as far as needed, the commit log under *Details*,
+ * the CVSS vector behind each score, and entries from the end: the last section's last entry first, so
+ * the security fixes, which are first and sorted by score, are cut last. A line under the heading then
+ * links to the whole text in the tag's `CHANGELOG.md`. The publish job creates the draft after the tag is
+ * pushed, so a body GitHub does not take would leave a tag with no release.
+ */
+export function releaseBody(notes: string, version: string, url: string, cap: number = BODY_CAP): string {
+  if (notes.length <= cap) return notes;
+  const whole = url ? `[\`CHANGELOG.md\`](${url}/blob/v${version}/CHANGELOG.md)` : "`CHANGELOG.md`";
+  const [heading = "", ...rest] = notes.split("\n");
+  let lines = [heading, "", `These notes are shortened. The whole text is in ${whole}.`, ...rest];
+  const length = () => lines.reduce((n, line) => n + line.length + 1, 0);
+
+  const details = lines.indexOf("### Details");
+  if (details !== -1) lines = [...lines.slice(0, details), ...lines.slice(details).filter((l) => l.startsWith("[Full changes]")), ""];
+  if (length() > cap) lines = lines.map((l) => l.replace(/ \(\[`CVSS:[^`]*`\]\([^)]*\)\)/, ""));
+
+  for (let at = lines.length - 1; at > 0 && length() > cap; at--) {
+    if (!lines[at]!.startsWith("- ")) continue;
+    // The last entries of this list are cut at once, and one line says how many.
+    let first = at;
+    let size = length() - lines[at]!.length + 80;
+    while (size > cap && lines[first - 1]!.startsWith("- ")) size -= lines[--first]!.length + 1;
+    lines.splice(first, at - first + 1, `- …and ${at - first + 1} more, in ${whole}.`);
+    at = first;
+  }
+  return lines.join("\n");
 }
 
 const byCodePoint = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -1049,6 +1083,7 @@ function help(): string {
     "  --version VERSION      exact version, overriding --plan/--preview's arithmetic",
     "  --allow-contract       permit crossing into 0.1.0 (rule:packaging/the-version-contract-starts-at-0-1-0)",
     "  --out PATH             output file (--notes) or directory (--package)",
+    "  --body-out PATH        --notes: also the release body, shortened where GitHub's limit needs it",
     "  --notes-file PATH      the rendered section --apply prepends",
     "  --since TAG            previous tag, when it is not the newest one",
     "  --manifests-only       --apply without touching CHANGELOG.md",
@@ -1077,7 +1112,7 @@ export async function run(args: string[]): Promise<number> {
     ({ flags, values } = parseArgs(args, {
       flags: ["--package", "--check", "--allow-contract", "--manifests-only", "--github-output", "--floating"],
       valued: [
-        "--plan", "--preview", "--notes", "--apply", "--docker-tags", "--newest", "--fixes-built", "--tested", "--version", "--out", "--notes-file", "--since",
+        "--plan", "--preview", "--notes", "--apply", "--docker-tags", "--newest", "--fixes-built", "--tested", "--version", "--out", "--body-out", "--notes-file", "--since",
         "--target", "--name", "--archive", "--image", "--variant", "--max-per-section",
       ],
     }));
@@ -1163,6 +1198,11 @@ export async function run(args: string[]): Promise<number> {
           writeFileSync(out, rendered);
           console.log(`nv release: wrote ${out}`);
         } else console.log(rendered);
+        const body = values.get("--body-out");
+        if (body) {
+          writeFileSync(body, releaseBody(rendered, version, repoUrl()));
+          console.log(`nv release: wrote ${body}`);
+        }
         return 0;
       }
 

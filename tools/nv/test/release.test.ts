@@ -13,6 +13,7 @@ import {
   newerTag,
   nextVersion,
   notesFor,
+  releaseBody,
   parseLog,
   pathPackages,
   pinProblems,
@@ -240,6 +241,33 @@ describe("nv release notes", () => {
     const later = await notesFor("0.0.2", "HEAD", 10);
     expect(later).toMatch(/^## \[0\.0\.2\] - \d{4}-\d{2}-\d{2}\n\n/);
     expect(later).toContain("No commits since the previous release.");
+  });
+
+  test("a release body past GitHub's limit is shortened from its end, and links to the whole text", () => {
+    const vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N";
+    const entry = (n: number) => `- security ${n}. CVSS 4.0: **9.2 Critical** ([\`${vector}\`](https://www.first.org/#${vector}))`;
+    const fixes = Array.from({ length: 20 }, (_, i) => `- fix ${i} ${"x".repeat(40)}`);
+    const notes = [
+      "## [0.2.0] - 2026-01-02", "", "### Security fixes", "", entry(1), entry(2), "", "### Fixes", "", ...fixes, "",
+      "### Details", "", "#### Features", "", "- a commit", "", "[Full changes](u/compare/v0.1.0...v0.2.0) — 9 commits.", "",
+    ].join("\n");
+    expect(releaseBody(notes, "0.2.0", "u", notes.length)).toBe(notes);
+
+    const noLog = releaseBody(notes, "0.2.0", "u", notes.length - 1);
+    expect(noLog).toContain("The whole text is in [`CHANGELOG.md`](u/blob/v0.2.0/CHANGELOG.md).");
+    expect(noLog).toContain("[Full changes](u/compare/v0.1.0...v0.2.0)");
+    expect(noLog).not.toContain("- a commit");
+
+    const short = releaseBody(notes, "0.2.0", "u", 900);
+    expect(short.length).toBeLessThanOrEqual(900);
+    expect(short).toContain("- security 2. CVSS 4.0: **9.2 Critical**\n");
+    expect(short).toContain("- fix 0 ");
+    const kept = short.split("\n").filter((l) => l.startsWith("- fix ")).length;
+    expect(short).toContain(`- …and ${20 - kept} more, in [`);
+
+    const tiny = releaseBody(notes, "0.2.0", "u", 420);
+    expect(tiny.length).toBeLessThanOrEqual(420);
+    expect(tiny).toContain("- security 1.");
   });
 
   test("a section is prepended above the newest release, below the header", () => {
