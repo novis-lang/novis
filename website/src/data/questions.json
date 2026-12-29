@@ -14829,7 +14829,7 @@
       "How do I send a response in parts?",
       "Stream a large CSV export to the browser",
       "Report the progress of a long job while it runs",
-      "Start a chunked response body with a content type"
+      "Make an unfinished download fail in the browser"
     ]
   },
   "/reference/core/response-stream/": {
