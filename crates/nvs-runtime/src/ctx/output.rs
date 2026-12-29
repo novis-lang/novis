@@ -1241,13 +1241,10 @@ impl Ctx {
              Call `end()` on the stream, or `finish()` on the writer that started it, before \
              the program ends.",
         );
-        record
-            .envelope
-            .fields
-            .push((
-                "stream".to_owned(),
-                crate::floor::text(&crate::abi::server_text(&label).to_string()),
-            ));
+        record.envelope.fields.push((
+            "stream".to_owned(),
+            crate::floor::text(&crate::abi::server_text(&label).to_string()),
+        ));
         crate::floor::report(self, &record);
         true
     }
