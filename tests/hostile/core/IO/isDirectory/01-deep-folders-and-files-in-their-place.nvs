@@ -38,7 +38,7 @@ echo 'step 2: done', "\n";
 // 3. Names that cannot be a folder. Each must return `false` or throw an `IOError`.
 array<string> $bad = [
     Core\Path::join($dir, "nul\0byte"),
-    Core\Path::join($dir, Core\Str::repeat('n', 100000)),
+    Core\Path::join($dir, Core\Str::repeat('n', 90000)),
     Core\Path::join($file, 'inside'),
 ];
 foreach ($bad as string $badPath) {
@@ -49,6 +49,17 @@ foreach ($bad as string $badPath) {
     } catch (IOError $refused) {
     }
 }
+// A path of 100000 bytes is longer than `isDirectory` allows, so it throws a `RuntimeError`.
+bool $longThrew = false;
+try {
+    Core\IO::isDirectory(Core\Path::join($dir, Core\Str::repeat('n', 100000)));
+} catch (RuntimeError $length) {
+    $longThrew = Core\Str::contains($length->message, 'A path may have at most');
+}
+if (!$longThrew) {
+    throw new LogicError('a path that is too long did not throw the length error');
+}
+echo "a path that is too long: RuntimeError\n";
 // An empty name is not an absolute path, so it throws a `RuntimeError`.
 bool $emptyThrew = false;
 try {

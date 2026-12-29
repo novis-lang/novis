@@ -30,11 +30,19 @@ if (Core\IO::exists('escaped') || $partner->exists('a')) {
 }
 echo "step 1: done\n";
 
-// 2. A name of 100000 characters. The name is too long, so `makeDirectory` must throw an `IOError`.
+// 2. Two names that are too long. A path has at most 4096 bytes, so 100000 characters must throw
+//    a `RuntimeError`. The system does not allow a name of 4000 characters, so it must throw an `IOError`.
 try {
     $partner->makeDirectory(Core\Str::repeat('n', 100000));
     throw new LogicError('a folder with a name of 100000 characters was created');
+} catch (RuntimeError $length) {
+    echo "100000 characters: RuntimeError\n";
+}
+try {
+    $partner->makeDirectory(Core\Str::repeat('n', 4000));
+    throw new LogicError('a folder with a name of 4000 characters was created');
 } catch (IOError $tooLong) {
+    echo "4000 characters: IOError\n";
 }
 echo "step 2: done\n";
 

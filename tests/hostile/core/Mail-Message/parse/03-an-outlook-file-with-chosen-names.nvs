@@ -74,6 +74,9 @@ for (uint $empty = $count + 1; $empty < $blocks * 32; $empty++) {
     $file[] = Core\Bytes::join([Core\Bytes::fill(68, 0), Core\Bytes::fill(12, 255), Core\Bytes::fill(48, 0)]);
 }
 bytes $raw = Core\Bytes::join($file);
+// The lists are not needed any more. Emptying them frees memory for `parse`.
+$file = [];
+$names = [];
 echo '2 ', Core\Bytes::length($raw), "\n";
 
 // 3. Set the CPU time limit of the whole program to 15 seconds, then read the file five times.
