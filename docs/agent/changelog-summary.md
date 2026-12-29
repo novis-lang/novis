@@ -147,7 +147,7 @@ missing, and none is there twice, as a summary and again in a list. `bun nv rele
 1. **List the entries:** `bun nv release --entries <version>` prints each with its id, such as `S12`. The
    letter is the section: `S` security, `B` breaking, `N` new, `P` faster, `F` fixes.
 2. **Write the source** under `.agent-tmp/changelog/`: the summary, in which each bullet names the entries it
-   covers, as `{F64}` or `{S35 S62-S63}`. A bullet that is only `- {F64}` becomes the entry's own text, and
+   covers, as `{F64}` or `{S35 S62-S63}`. A marker that starts a bullet, `- {F64}`, becomes the entry's own text, and
    that is the normal case. An example goes under it.
 3. **Merge only entries that say the same thing about different names,** such as many methods that now check
    the `memory` limit. The merged line keeps each name, each figure and each second change of its entries.

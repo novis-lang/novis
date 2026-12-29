@@ -60,9 +60,9 @@ describe("release --compose", () => {
     ]);
   });
 
-  test("a brace in a fenced block or in code is no marker", () => {
+  test("a marker that starts a bullet keeps the text after it, and a brace in code is no marker", () => {
     const source = "- {S1}\n- {S2}\n- {S3}\n- {F1} `{n: string}`\n```nvs\n{S1}\n```";
     expect(compose(source).problems).toEqual([]);
-    expect(compose(source).text).toEndWith("- `{n: string}`\n```nvs\n{S1}\n```\n".replace("-", "- "));
+    expect(compose(source).text).toEndWith("- Four. `{n: string}`\n```nvs\n{S1}\n```\n");
   });
 });

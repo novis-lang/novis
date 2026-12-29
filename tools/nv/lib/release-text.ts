@@ -2,8 +2,8 @@
 // (docs/agent/changelog-summary.md § *The release text*).
 //
 // A person or a session writes the source: headings, an opening, examples and bullets. A bullet names the
-// changelog entries it covers as `{S12 S14-S16}`, by section letter and position. A bullet that is only
-// `{S12}` becomes the entry's own text. `composeText` puts the score of a security entry in place of the
+// changelog entries it covers as `{S12 S14-S16}`, by section letter and position. A marker that starts a
+// bullet, `- {S12}`, becomes the entry's own text. `composeText` puts the score of a security entry in place of the
 // marker, and reports every entry that no bullet covers and every entry that two bullets cover. So the
 // text has each change once, whatever the source merges.
 //
@@ -78,7 +78,7 @@ export function composeText(source: string, entries: NoteEntry[], cap: number): 
     if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
     if (fenced) return line;
     if (/^#{1,6} /.test(line)) severity = /\b(Critical|High|Medium|Low)\b/.exec(line)?.[1] ?? null;
-    return line.replace(MARKER, (whole, marker: string) => {
+    return line.replace(MARKER, (whole, marker: string, offset: number) => {
       const found = idsOf(marker).flatMap((id) => {
         const entry = byId.get(id);
         if (!entry) problems.push(`${at}: ${id} is not an entry of this version`);
@@ -87,8 +87,8 @@ export function composeText(source: string, entries: NoteEntry[], cap: number): 
         else used.set(id, i + 1);
         return entry ? [entry] : [];
       });
-      const own = line.trim() === `- ${whole}`;
-      if (own && found.length > 1) problems.push(`${at}: a bullet that is only a marker names one entry`);
+      const own = /^\s*- $/.test(line.slice(0, offset));
+      if (own && found.length > 1) problems.push(`${at}: a marker that starts a bullet names one entry`);
       const scores = new Set(found.map((e) => e.score));
       if (scores.size > 1) problems.push(`${at}: its entries have different scores: ${[...scores].join(", ")}`);
       const score = found[0]?.score ?? null;
