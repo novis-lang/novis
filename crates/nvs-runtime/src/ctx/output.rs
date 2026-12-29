@@ -1224,6 +1224,10 @@ impl Ctx {
     /// `nvs run` and the request's log for a served request. The isolate's
     /// finish path and `nvs run` call this when the program stops, and the
     /// context's `Drop` calls it for every other context.
+    ///
+    /// The record shows the label's first [`crate::abi::SERVER_TEXT_BYTES`]. A
+    /// label may be text of a client, such as the name of an upload, so it
+    /// never sets the length of a log line.
     pub fn end_unfinished_stream(&mut self) -> bool {
         let Some(label) = self.stream_must_end.take() else {
             return false;
@@ -1240,7 +1244,10 @@ impl Ctx {
         record
             .envelope
             .fields
-            .push(("stream".to_owned(), crate::floor::text(&label)));
+            .push((
+                "stream".to_owned(),
+                crate::floor::text(&crate::abi::server_text(&label).to_string()),
+            ));
         crate::floor::report(self, &record);
         true
     }

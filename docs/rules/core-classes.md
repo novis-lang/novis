@@ -8428,7 +8428,8 @@ and the bytes for `createInMemory`. **A download never finished is cut off and l
 name, and `finish()` calls the stream's `end()`. When the program stops, however it stops, a stream
 opened with `$mustEnd` and not ended has its body aborted, so the browser reports a failed download
 and not a broken file, and one error record carrying the name as its `stream` field is written
-(`nvs_runtime::Ctx::end_unfinished_stream`). No user code runs then
+(`nvs_runtime::Ctx::end_unfinished_stream`). The field shows at most the name's first 1024 bytes,
+because a name may be a client's text and must not set the length of a log line. No user code runs then
 ([`concurrency/cancellation-runs-no-user-code`](concurrency.md#concurrency-cancellation-runs-no-user-code)). It costs one pointer per request, and the name's
 bytes for a request that streams a download. A workbook written to a file or to memory and never
 finished is not reported.
