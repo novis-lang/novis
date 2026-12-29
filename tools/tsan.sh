@@ -64,7 +64,7 @@ export PATH="$HOME/.cargo/bin:$PATH"
 export TSAN_OPTIONS="halt_on_error=0:second_deadlock_stack=1"
 export RUSTFLAGS="-Zsanitizer=thread"
 
-cargo +nightly test \
+cargo "+${NIGHTLY:-nightly}" test \
     -Zbuild-std \
     --target x86_64-unknown-linux-gnu \
     --features nvs-host/tsan,nvs-runtime/sanitizer \

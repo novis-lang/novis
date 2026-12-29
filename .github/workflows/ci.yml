@@ -29,6 +29,9 @@ permissions:
   contents: read
 
 env:
+  # The nightly toolchain that every Miri, ASAN and TSAN job installs and runs.
+  # HOLD (revisit 2027-01-07): nightly-2026-12-29 does not compile asn1-rs 0.7.2, the latest, which x509-parser 0.18 needs (E0308 in oid.rs). Write `nightly` again once it does.
+  NIGHTLY: nightly-2026-12-28
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0        # incremental compilation is noise in CI
   RUST_BACKTRACE: 1
@@ -1677,6 +1680,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@6a52aad76a94a5fbc50d567bb5be24419801c1fb # nightly branch
         with:
+          toolchain: ${{ env.NIGHTLY }}
           components: miri
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -1719,7 +1723,7 @@ jobs:
           MIRIFLAGS: -Zmiri-disable-isolation
           INSTA_WORKSPACE_ROOT: ${{ github.workspace }}
         run: >-
-          cargo +nightly miri test
+          cargo "+$NIGHTLY" miri test
           ${{ matrix.part == 'syntax' && '-p nvs-syntax' || '-p nvs-diagnostics -p nvs-hir' }}
       - name: miri test (front end samples)
         if: matrix.part == 'samples'
@@ -1729,7 +1733,7 @@ jobs:
         shell: bash
         run: |
           sample() {
-            cargo +nightly miri test "$@" | tee "$RUNNER_TEMP/miri-sample.log"
+            cargo "+$NIGHTLY" miri test "$@" | tee "$RUNNER_TEMP/miri-sample.log"
             grep -q '^test result: ok\. [1-9]' "$RUNNER_TEMP/miri-sample.log"
           }
           sample -p nvs-types --lib -- ty::tests:: layout::tests:: generics::tests:: lower::tests::
@@ -1806,6 +1810,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@6a52aad76a94a5fbc50d567bb5be24419801c1fb # nightly branch
         with:
+          toolchain: ${{ env.NIGHTLY }}
           components: miri
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -1819,7 +1824,7 @@ jobs:
           MIRIFLAGS: -Zmiri-disable-isolation -Zmiri-ignore-leaks -Zmiri-deterministic-floats
           INSTA_WORKSPACE_ROOT: ${{ github.workspace }}
         run: >-
-          cargo +nightly miri nextest run --profile miri -p ${{ matrix.crate }} --lib
+          cargo "+$NIGHTLY" miri nextest run --profile miri -p ${{ matrix.crate }} --lib
           ${{ matrix.features }} --partition hash:${{ matrix.shard }}/${{ matrix.of }}
 
   # Every `examples/` program runs under valgrind's memcheck over the
@@ -1886,6 +1891,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@6a52aad76a94a5fbc50d567bb5be24419801c1fb # nightly branch
+        with:
+          toolchain: ${{ env.NIGHTLY }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: asan
@@ -1926,7 +1933,7 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1:detect_stack_use_after_return=1:detect_odr_violation=1
           LSAN_OPTIONS: suppressions=${{ github.workspace }}/tools/asan/lsan.supp
         run: |
-          cargo +nightly test --target x86_64-unknown-linux-gnu \
+          cargo "+$NIGHTLY" test --target x86_64-unknown-linux-gnu \
             --features nvs-runtime/sanitizer,nvs-host/asan \
             --tests \
             -p nvs-runtime \
@@ -1945,7 +1952,7 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1:detect_stack_use_after_return=0:detect_odr_violation=1
           LSAN_OPTIONS: suppressions=${{ github.workspace }}/tools/asan/lsan.supp
         run: |
-          cargo +nightly test --target x86_64-unknown-linux-gnu \
+          cargo "+$NIGHTLY" test --target x86_64-unknown-linux-gnu \
             --features nvs-runtime/sanitizer \
             --tests \
             -p nvs-codegen
@@ -1983,6 +1990,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@6a52aad76a94a5fbc50d567bb5be24419801c1fb # nightly branch
         with:
+          toolchain: ${{ env.NIGHTLY }}
           # `-Zbuild-std` compiles the standard library from source, and this is
           # that source.
           components: rust-src
