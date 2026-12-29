@@ -1061,9 +1061,9 @@
     {
       "version": "0.0.10",
       "change": "Methods that read a public key or a passkey, such as `Core\\Crypto\\PublicKey::read`, now check the `memory` limit before they parse the data. Before, a public key of 2 MB in the JWK format used about 100 MB more than the limit.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -1081,9 +1081,9 @@
     {
       "version": "0.0.10",
       "change": "Methods that read a public key or a passkey, such as `Core\\Crypto\\PublicKey::read`, now check the `memory` limit before they parse the data. Before, a public key of 2 MB in the JWK format used about 100 MB more than the limit.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -1140,9 +1140,9 @@
     {
       "version": "0.0.10",
       "change": "The HTTP client now reads past an interim response, such as `103 Early Hints`, and returns the final response. Before, it returned the interim response. The final response could then stay on the connection, and a later request could read it as its own.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
-      "score": 9.1,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "score": 8.3,
+      "severity": "High"
     }
   ],
   "Http.Client.put": [
@@ -1185,9 +1185,9 @@
     {
       "version": "0.0.10",
       "change": "The HTTP client now reads past an interim response, such as `103 Early Hints`, and returns the final response. Before, it returned the interim response. The final response could then stay on the connection, and a later request could read it as its own.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
-      "score": 9.1,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "score": 8.3,
+      "severity": "High"
     }
   ],
   "Http.Client.patch": [
@@ -1230,9 +1230,9 @@
     {
       "version": "0.0.10",
       "change": "The HTTP client now reads past an interim response, such as `103 Early Hints`, and returns the final response. Before, it returned the interim response. The final response could then stay on the connection, and a later request could read it as its own.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
-      "score": 9.1,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "score": 8.3,
+      "severity": "High"
     }
   ],
   "Http.Client.stream": [
@@ -1484,9 +1484,9 @@
     {
       "version": "0.0.10",
       "change": "A statement that uses one long `inList` many times now stops at the `memory` limit. A statement with many thousands of `:name` parameters is now prepared much faster. `executeMany` now stops at the time limits before it sends its sets of parameters.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -1973,9 +1973,9 @@
     {
       "version": "0.0.10",
       "change": "A parameter of a route or a command that gets text from outside must be a `tainted string`. A plain `string` is now the error `E0752` or `E0746`. Before, a visitor's text could go into a file path or a query without a check.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
-      "score": 9.1,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "score": 8.3,
+      "severity": "High"
     }
   ],
   "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": [
@@ -2464,9 +2464,9 @@
     {
       "version": "0.0.10",
       "change": "The HTTP client now reads past an interim response, such as `103 Early Hints`, and returns the final response. Before, it returned the interim response. The final response could then stay on the connection, and a later request could read it as its own.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
-      "score": 9.1,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "score": 8.3,
+      "severity": "High"
     }
   ],
   "Http.Client.request": [
@@ -2509,9 +2509,9 @@
     {
       "version": "0.0.10",
       "change": "The HTTP client now reads past an interim response, such as `103 Early Hints`, and returns the final response. Before, it returned the interim response. The final response could then stay on the connection, and a later request could read it as its own.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
-      "score": 9.1,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "score": 8.3,
+      "severity": "High"
     }
   ],
   "Imap.open": [
@@ -2908,9 +2908,9 @@
     {
       "version": "0.0.10",
       "change": "`Core\\Html::attributes` and `Core\\Html::mergeAttributes` now stop at the `cpu_time` and `wall_time` limits while they read a long list. Before, a list that contains one long text many times could use more time than the limit.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -2960,9 +2960,9 @@
     {
       "version": "0.0.10",
       "change": "`Core\\Html::attributes` and `Core\\Html::mergeAttributes` now stop at the `cpu_time` and `wall_time` limits while they read a long list. Before, a list that contains one long text many times could use more time than the limit.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -3001,9 +3001,9 @@
     {
       "version": "0.0.10",
       "change": "`Core\\Html::parse` and `Core\\Html::sanitize` now stop at the `cpu_time` and `wall_time` limits while they read end tags that close no element. Before, a document of 4 MB used 3.5 seconds of CPU time under a limit of 0.5 seconds.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -4632,9 +4632,9 @@
     {
       "version": "0.0.10",
       "change": "A parameter of a route or a command that gets text from outside must be a `tainted string`. A plain `string` is now the error `E0752` or `E0746`. Before, a visitor's text could go into a file path or a query without a check.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
-      "score": 9.1,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "score": 8.3,
+      "severity": "High"
     }
   ],
   "Router.url": [
@@ -5235,9 +5235,9 @@
     {
       "version": "0.0.10",
       "change": "`Core\\Uri::compareTo`, `Core\\Uri::verifySignature` and the header methods of `Core\\Response` now stop at the `memory` limit. Before, a URI of 2 MiB from a visitor could use about 100 MB more than the limit. The error of `Core\\BigInt::toInt` now shows the number of bits of a very large number.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -5305,9 +5305,9 @@
     {
       "version": "0.0.10",
       "change": "A request that reaches its memory limit while it reads query parameters with nested names, such as `a[b][c]`, now stops with the memory error. Before, it could write to freed memory.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
-      "score": 9.2,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "score": 8.2,
+      "severity": "High"
     }
   ],
   "Request.queryParametersAs": [
@@ -6195,9 +6195,9 @@
     {
       "version": "0.0.10",
       "change": "`Core\\Uri::compareTo`, `Core\\Uri::verifySignature` and the header methods of `Core\\Response` now stop at the `memory` limit. Before, a URI of 2 MiB from a visitor could use about 100 MB more than the limit. The error of `Core\\BigInt::toInt` now shows the number of bits of a very large number.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     }
   ],
   "Core\\Time\\DateTime::nanos": [
@@ -6383,9 +6383,9 @@
     {
       "version": "0.0.10",
       "change": "The HTTP client now reads past an interim response, such as `103 Early Hints`, and returns the final response. Before, it returned the interim response. The final response could then stay on the connection, and a later request could read it as its own.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
-      "score": 9.1,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "score": 8.3,
+      "severity": "High"
     }
   ],
   "Core\\Http\\TlsInfo::verified": [
@@ -6804,9 +6804,9 @@
     {
       "version": "0.0.10",
       "change": "The memory cache now stays below `[cache.memory] max_size`, also with many small values. Each value now counts with its key and about 430 bytes more, so the cache keeps fewer small values. Set a larger `max_size` to keep more.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -8302,9 +8302,9 @@
     {
       "version": "0.0.10",
       "change": "A parameter of a route or a command that gets text from outside must be a `tainted string`. A plain `string` is now the error `E0752` or `E0746`. Before, a visitor's text could go into a file path or a query without a check.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
-      "score": 9.1,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "score": 8.3,
+      "severity": "High"
     },
     {
       "version": "0.0.10",
@@ -9669,9 +9669,9 @@
     {
       "version": "0.0.10",
       "change": "`Core\\Uri::compareTo`, `Core\\Uri::verifySignature` and the header methods of `Core\\Response` now stop at the `memory` limit. Before, a URI of 2 MiB from a visitor could use about 100 MB more than the limit. The error of `Core\\BigInt::toInt` now shows the number of bits of a very large number.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     }
   ],
   "Test.Response.cookies": [
@@ -10417,9 +10417,9 @@
     {
       "version": "0.0.10",
       "change": "`Core\\Uri::compareTo`, `Core\\Uri::verifySignature` and the header methods of `Core\\Response` now stop at the `memory` limit. Before, a URI of 2 MiB from a visitor could use about 100 MB more than the limit. The error of `Core\\BigInt::toInt` now shows the number of bits of a very large number.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     }
   ],
   "Zip.Writer.add": [
@@ -10567,9 +10567,9 @@
     {
       "version": "0.0.10",
       "change": "`Core\\Router::match` and `Core\\Router::methodsFor` now check the `memory` limit before they copy a part of the path. Before, a request could go over the limit. A path of 4 MB with only `/` characters used about 200 MB.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     }
   ],
   "directive:errors.deprecated": [
@@ -10967,9 +10967,9 @@
     {
       "version": "0.0.10",
       "change": "A connection to a directory server is now closed when a request could not be sent completely. Before, another request could use that connection again. The directory server could then read the new request as the rest of the old one, and store parts of it in the directory.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:L/SC:N/SI:N/SA:N",
-      "score": 9.2,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:H/VA:L/SC:N/SI:N/SA:N",
+      "score": 8.3,
+      "severity": "High"
     },
     {
       "version": "0.0.10",
@@ -11059,9 +11059,9 @@
     {
       "version": "0.0.10",
       "change": "The HTTP client now reads past an interim response, such as `103 Early Hints`, and returns the final response. Before, it returned the interim response. The final response could then stay on the connection, and a later request could read it as its own.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
-      "score": 9.1,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "score": 8.3,
+      "severity": "High"
     }
   ],
   "Http.Client.head": [
@@ -11093,9 +11093,9 @@
     {
       "version": "0.0.10",
       "change": "The HTTP client now reads past an interim response, such as `103 Early Hints`, and returns the final response. Before, it returned the interim response. The final response could then stay on the connection, and a later request could read it as its own.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
-      "score": 9.1,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "score": 8.3,
+      "severity": "High"
     }
   ],
   "Socket.upgrade": [
@@ -11155,9 +11155,9 @@
     {
       "version": "0.0.10",
       "change": "`Core\\Ast::parse` no longer uses more memory than the `memory` limit. Before, a source of 256 KB could use about 26 MB more than the limit. A very large source may now need a higher `memory` limit than before.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -11324,9 +11324,9 @@
     {
       "version": "0.0.10",
       "change": "Requests that use the cache server in `[cache.shared]` at the same time no longer affect each other. Before, a request could fail while another one waited for the cache server, or receive the data of a canceled request. During a reload that changed the cache server, a request could also use the wrong one.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:L/SC:N/SI:N/SA:N",
-      "score": 9.2,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:L/SC:N/SI:N/SA:N",
+      "score": 8.3,
+      "severity": "High"
     }
   ],
   "Db.Connection.executeMany": [
@@ -11337,9 +11337,9 @@
     {
       "version": "0.0.10",
       "change": "A statement that uses one long `inList` many times now stops at the `memory` limit. A statement with many thousands of `:name` parameters is now prepared much faster. `executeMany` now stops at the time limits before it sends its sets of parameters.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -11365,9 +11365,9 @@
     {
       "version": "0.0.10",
       "change": "With PostgreSQL, a request no longer receives database replies of an earlier request. This could happen after `executeMany` in the earlier request reached its `timeout` or the request was canceled. The connection is now closed when `executeMany` stops before the reply to its last set of parameters.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
-      "score": 9.1,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "score": 8.3,
+      "severity": "High"
     }
   ],
   "Test.assertThrows": [
@@ -11507,9 +11507,9 @@
     {
       "version": "0.0.10",
       "change": "`Core\\Html::parse` and `Core\\Html::sanitize` now stop at the `cpu_time` and `wall_time` limits while they read end tags that close no element. Before, a document of 4 MB used 3.5 seconds of CPU time under a limit of 0.5 seconds.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -11715,9 +11715,9 @@
     {
       "version": "0.0.10",
       "change": "Methods that read a public key or a passkey, such as `Core\\Crypto\\PublicKey::read`, now check the `memory` limit before they parse the data. Before, a public key of 2 MB in the JWK format used about 100 MB more than the limit.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     }
   ],
   "Log.write": [
@@ -11815,9 +11815,9 @@
     {
       "version": "0.0.10",
       "change": "The memory cache now stays below `[cache.memory] max_size`, also with many small values. Each value now counts with its key and about 430 bytes more, so the cache keeps fewer small values. Set a larger `max_size` to keep more.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -12243,9 +12243,9 @@
     {
       "version": "0.0.10",
       "change": "A request that reaches its memory limit while it reads query parameters with nested names, such as `a[b][c]`, now stops with the memory error. Before, it could write to freed memory.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
-      "score": 9.2,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "score": 8.2,
+      "severity": "High"
     }
   ],
   "lang:statements/echo-print-unset-exit-yield": [
@@ -12358,9 +12358,9 @@
     {
       "version": "0.0.10",
       "change": "The result of an extension method now checks the `memory` limit before Novis converts each list in it. Before, a long list, a long error text or a text in UTF-16 could make a request use several times its limit. A very long list or UTF-16 text that a method returns may now reach the limit sooner.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -12669,9 +12669,9 @@
     {
       "version": "0.0.10",
       "change": "The result of an extension method now checks the `memory` limit before Novis converts each list in it. Before, a long list, a long error text or a text in UTF-16 could make a request use several times its limit. A very long list or UTF-16 text that a method returns may now reach the limit sooner.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -12773,9 +12773,9 @@
     {
       "version": "0.0.10",
       "change": "A statement that uses one long `inList` many times now stops at the `memory` limit. A statement with many thousands of `:name` parameters is now prepared much faster. `executeMany` now stops at the time limits before it sends its sets of parameters.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -12789,9 +12789,9 @@
     {
       "version": "0.0.10",
       "change": "A statement that uses one long `inList` many times now stops at the `memory` limit. A statement with many thousands of `:name` parameters is now prepared much faster. `executeMany` now stops at the time limits before it sends its sets of parameters.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -12912,36 +12912,36 @@
     {
       "version": "0.0.10",
       "change": "`Core\\Router::match` and `Core\\Router::methodsFor` now check the `memory` limit before they copy a part of the path. Before, a request could go over the limit. A path of 4 MB with only `/` characters used about 200 MB.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     }
   ],
   "Crypto.PublicKey.read": [
     {
       "version": "0.0.10",
       "change": "Methods that read a public key or a passkey, such as `Core\\Crypto\\PublicKey::read`, now check the `memory` limit before they parse the data. Before, a public key of 2 MB in the JWK format used about 100 MB more than the limit.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     }
   ],
   "Passkey.credentialId": [
     {
       "version": "0.0.10",
       "change": "Methods that read a public key or a passkey, such as `Core\\Crypto\\PublicKey::read`, now check the `memory` limit before they parse the data. Before, a public key of 2 MB in the JWK format used about 100 MB more than the limit.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     }
   ],
   "Passkey.Credential.of": [
     {
       "version": "0.0.10",
       "change": "Methods that read a public key or a passkey, such as `Core\\Crypto\\PublicKey::read`, now check the `memory` limit before they parse the data. Before, a public key of 2 MB in the JWK format used about 100 MB more than the limit.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     },
     {
       "version": "0.0.10",
@@ -13045,63 +13045,63 @@
     {
       "version": "0.0.10",
       "change": "`Core\\Uri::compareTo`, `Core\\Uri::verifySignature` and the header methods of `Core\\Response` now stop at the `memory` limit. Before, a URI of 2 MiB from a visitor could use about 100 MB more than the limit. The error of `Core\\BigInt::toInt` now shows the number of bits of a very large number.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     }
   ],
   "Uri.verifySignature": [
     {
       "version": "0.0.10",
       "change": "`Core\\Uri::compareTo`, `Core\\Uri::verifySignature` and the header methods of `Core\\Response` now stop at the `memory` limit. Before, a URI of 2 MiB from a visitor could use about 100 MB more than the limit. The error of `Core\\BigInt::toInt` now shows the number of bits of a very large number.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     }
   ],
   "Response.setHeader": [
     {
       "version": "0.0.10",
       "change": "`Core\\Uri::compareTo`, `Core\\Uri::verifySignature` and the header methods of `Core\\Response` now stop at the `memory` limit. Before, a URI of 2 MiB from a visitor could use about 100 MB more than the limit. The error of `Core\\BigInt::toInt` now shows the number of bits of a very large number.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     }
   ],
   "Response.redirect": [
     {
       "version": "0.0.10",
       "change": "`Core\\Uri::compareTo`, `Core\\Uri::verifySignature` and the header methods of `Core\\Response` now stop at the `memory` limit. Before, a URI of 2 MiB from a visitor could use about 100 MB more than the limit. The error of `Core\\BigInt::toInt` now shows the number of bits of a very large number.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     }
   ],
   "BigInt.toInt": [
     {
       "version": "0.0.10",
       "change": "`Core\\Uri::compareTo`, `Core\\Uri::verifySignature` and the header methods of `Core\\Response` now stop at the `memory` limit. Before, a URI of 2 MiB from a visitor could use about 100 MB more than the limit. The error of `Core\\BigInt::toInt` now shows the number of bits of a very large number.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     }
   ],
   "BigInt.toUint": [
     {
       "version": "0.0.10",
       "change": "`Core\\Uri::compareTo`, `Core\\Uri::verifySignature` and the header methods of `Core\\Response` now stop at the `memory` limit. Before, a URI of 2 MiB from a visitor could use about 100 MB more than the limit. The error of `Core\\BigInt::toInt` now shows the number of bits of a very large number.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     }
   ],
   "BigInt.toDecimal": [
     {
       "version": "0.0.10",
       "change": "`Core\\Uri::compareTo`, `Core\\Uri::verifySignature` and the header methods of `Core\\Response` now stop at the `memory` limit. Before, a URI of 2 MiB from a visitor could use about 100 MB more than the limit. The error of `Core\\BigInt::toInt` now shows the number of bits of a very large number.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-      "score": 8.2,
-      "severity": "High"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
     }
   ],
   "Xml.parse": [
@@ -13289,9 +13289,9 @@
     {
       "version": "0.0.10",
       "change": "An array literal such as `[...$rows]` that needs more memory than the limit allows no longer damages the memory of the server. Before, it freed an empty array that later requests still used, and the server could crash.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
-      "score": 9.2,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "score": 8.2,
+      "severity": "High"
     },
     {
       "version": "0.0.10",
@@ -13499,9 +13499,9 @@
     {
       "version": "0.0.10",
       "change": "Requests that use the cache server in `[cache.shared]` at the same time no longer affect each other. Before, a request could fail while another one waited for the cache server, or receive the data of a canceled request. During a reload that changed the cache server, a request could also use the wrong one.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:L/SC:N/SI:N/SA:N",
-      "score": 9.2,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:L/SC:N/SI:N/SA:N",
+      "score": 8.3,
+      "severity": "High"
     }
   ],
   "Session.getSecret": [
@@ -13515,9 +13515,9 @@
     {
       "version": "0.0.10",
       "change": "`Core\\Session::getSecret` now frees its key once when the request is cancelled during the call. Before, it could free the key twice, and another request could then read or change wrong data.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
-      "score": 9.2,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "score": 8.2,
+      "severity": "High"
     },
     {
       "version": "0.0.10",
@@ -14475,9 +14475,9 @@
     {
       "version": "0.0.10",
       "change": "With PostgreSQL, a request no longer receives database replies of an earlier request. This could happen after `executeMany` in the earlier request reached its `timeout` or the request was canceled. The connection is now closed when `executeMany` stops before the reply to its last set of parameters.",
-      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
-      "score": 9.1,
-      "severity": "Critical"
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "score": 8.3,
+      "severity": "High"
     }
   ],
   "Net.Stream.read": [
