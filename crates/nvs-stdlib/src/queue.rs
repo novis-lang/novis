@@ -8458,10 +8458,17 @@ mod tests {
     fn a_job_that_keeps_failing_keeps_its_newest_errors() {
         let failures = i64::try_from(ERRORS_KEPT).expect("a small count") + 5;
         // The longest entry: four bytes for each character of the message.
-        // Miri takes minutes for so much text, so its messages are short.
+        // Miri takes minutes for so much text, so its messages are short, and it starts from an
+        // array that is two entries short of full.
         let message = "\u{1F600}".repeat(if cfg!(miri) { 8 } else { MESSAGE_CAP });
-        let mut errors = None;
-        for at in 1..=failures {
+        let first = if cfg!(miri) { failures - 6 } else { 1 };
+        let mut errors = (first > 1).then(|| {
+            let entries: Vec<String> = (1..first)
+                .map(|at| format!(r#"{{"at":{at},"class":"RuntimeError","message":"m"}}"#))
+                .collect();
+            format!("[{}]", entries.join(","))
+        });
+        for at in first..=failures {
             errors = Some(dead_errors(errors.as_deref(), at, "RuntimeError", &message));
         }
         let errors = errors.expect("the job failed");

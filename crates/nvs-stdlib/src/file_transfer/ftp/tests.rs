@@ -45,6 +45,8 @@ pub(in crate::file_transfer) struct State {
     pub(in crate::file_transfer) heard: Vec<String>,
     /// How many data connections resumed the control connection's TLS session.
     resumed: usize,
+    /// Whether the server ends at its next control connection.
+    stopped: bool,
 }
 
 /// What the fake server does.
@@ -121,6 +123,9 @@ fn serve(fake: Fake) -> (SocketAddr, Arc<Mutex<State>>, std::thread::JoinHandle<
             let Ok((socket, _)) = listener.accept() else {
                 return;
             };
+            if locked(&shared).stopped {
+                return;
+            }
             converse(&fake, socket, &shared);
         }
     });
@@ -1118,8 +1123,8 @@ fn a_listing_and_a_file_of_no_known_size_ask_before_they_grow() {
             features: MODERN,
             flood: if listing { 150_000 } else { 0 },
             unsized_files: true,
-            // One for each limit of the search.
-            connections: 16,
+            // One for each limit of the search, which tries fewer in a sanitizer build.
+            connections: usize::MAX,
             ..Fake::default()
         };
         let (address, state, thread) = serve(fake);
@@ -1145,6 +1150,8 @@ fn a_listing_and_a_file_of_no_known_size_ask_before_they_grow() {
             let fault = read.expect_err("20 MiB do not fit in 16 MiB");
             assert!(said(&fault).contains("readStream"), "{fault:?}");
         });
+        locked(&state).stopped = true;
+        drop(TcpStream::connect(address).expect("the server waits for a connection"));
         thread.join().expect("the fake server");
         most
     });

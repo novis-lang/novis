@@ -3628,7 +3628,11 @@ mod tests {
                         ),
                     };
                     drop(store);
-                    writing.write_all(&reply).expect("the reply");
+                    // A client that stops at its memory limit closes the connection in the middle
+                    // of a reply, so the rest of that reply cannot be written.
+                    if writing.write_all(&reply).is_err() {
+                        break;
+                    }
                 }
             });
             connections.push(handler);

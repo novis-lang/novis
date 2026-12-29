@@ -1830,6 +1830,8 @@ nvs_runtime::nvs_helper! {
         }
         nvs_runtime::affordable(usize::try_from(working).ok(), NAME)?;
         let pieces = Pieces::new(ctx, "Core\\BigInt::parse()");
+        // This is unreachable from source: `is_spelled` above throws the `ParseError` for every
+        // text `parsed` finds no number in.
         let value = parsed(&pieces, text, radix)?.ok_or_else(|| {
             Fault::fatal("Core\\BigInt::parse() found no number in text that is one")
         })?;

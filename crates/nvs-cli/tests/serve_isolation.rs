@@ -136,7 +136,9 @@ impl Server {
             }
             std::fs::write(path, bytes).expect("the case's file is written");
         }
-        let data = nvs_repo::scratch_private("nvsdata");
+        // The folder's name is one letter, because `nvs reload` reaches the server through a
+        // socket in it, and a macOS socket path is at most 103 bytes.
+        let data = nvs_repo::scratch_private_for_socket("d", "run/serve-99999-1700000000000.new");
 
         let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
             .arg("--data")

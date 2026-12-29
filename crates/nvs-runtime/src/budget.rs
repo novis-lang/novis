@@ -1914,6 +1914,11 @@ pub fn armed_ceiling() -> isize {
     }
 }
 
+/// Whether this build has the `sanitizer` feature, for a test of another crate that is many times
+/// slower under a sanitizer. Only a test reads it.
+#[doc(hidden)]
+pub const SANITIZER: bool = cfg!(feature = "sanitizer");
+
 /// What the calling thread has of the request that runs on it.
 ///
 /// Each pointer is an address, and `0` is a null pointer. A thread with no
@@ -1934,6 +1939,9 @@ pub struct ThreadState {
     pub collect_at: isize,
     /// Whether an allocation was refused.
     pub refused: bool,
+    /// The balance the first refused allocation would have reached, in the
+    /// running stack's units, or `0` where nothing was refused.
+    pub refused_at: isize,
     /// Whether the limit report's reserve is open.
     pub reporting: bool,
     /// Whether allocations count as the process's own.
@@ -1961,6 +1969,7 @@ pub fn thread_state() -> ThreadState {
         ceiling: armed_ceiling(),
         collect_at,
         refused: refused(),
+        refused_at: refusal().map_or(0, |refusal| refusal.live.saturating_add(refusal.asked)),
         reporting: REPORTING.with(Cell::get),
         detaching,
         turn: running_turn().addr(),

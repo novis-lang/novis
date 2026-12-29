@@ -167,7 +167,8 @@ fn stderr(output: &Output) -> String {
 }
 
 /// Runs `case` bare and with the report, checks that both end the same way and
-/// that the bare one failed, and returns the reported child's stderr.
+/// that the bare one failed, and returns the reported child's stderr. A stack
+/// overflow under a sanitizer only has to fail in both.
 fn crash_both_ways(test: &str, case: &str) -> String {
     let bare = child(test, case, false);
     let reported = child(test, case, true);
@@ -176,12 +177,23 @@ fn crash_both_ways(test: &str, case: &str) -> String {
         "the bare child crashed: {}",
         stderr(&bare)
     );
-    assert_eq!(
-        ending(&reported),
-        ending(&bare),
-        "the report changed how the process ended; its stderr: {}",
-        stderr(&reported)
-    );
+    if case == "overflow" && cfg!(feature = "sanitizer") {
+        // A sanitizer's own handler ends a process with an exit code. The bare child's thread has
+        // no signal stack to run it on, so the signal ends that child, and the report's stack lets
+        // the handler run in the other.
+        assert!(
+            !reported.status.success(),
+            "the child with a report ended well: {}",
+            stderr(&reported)
+        );
+    } else {
+        assert_eq!(
+            ending(&reported),
+            ending(&bare),
+            "the report changed how the process ended; its stderr: {}",
+            stderr(&reported)
+        );
+    }
     let text = stderr(&reported);
     assert!(
         !stderr(&bare).contains("nvs crashed:"),

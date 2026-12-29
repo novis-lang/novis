@@ -1053,7 +1053,7 @@
     "Core\\FileTransfer\\Connection::exists": "acaa1faf028cb65e"
   },
   "docs/examples/core/FileTransfer-Connection/list/about.md": {
-    "Core\\FileTransfer\\Connection::list": "9600cccf59673aa0"
+    "Core\\FileTransfer\\Connection::list": "d5a462ce1b515aab"
   },
   "docs/examples/core/FileTransfer-Connection/makeDirectory/about.md": {
     "Core\\FileTransfer\\Connection::makeDirectory": "837b9d0dfce15b87"
@@ -1065,7 +1065,7 @@
     "Core\\FileTransfer\\Connection::move": "5cf478a5b0c908f9"
   },
   "docs/examples/core/FileTransfer-Connection/readBytes/about.md": {
-    "Core\\FileTransfer\\Connection::readBytes": "22f1a6b0c10287dc"
+    "Core\\FileTransfer\\Connection::readBytes": "6fb6fcc5e9136243"
   },
   "docs/examples/core/FileTransfer-Connection/readStream/about.md": {
     "Core\\FileTransfer\\Connection::readStream": "61aa398e50b469f4"
@@ -5621,11 +5621,11 @@
     "Core\\FileTransfer\\Connection::append": "266b8f06d0fa28e4",
     "Core\\FileTransfer\\Connection::close": "743bfc934c67e26c",
     "Core\\FileTransfer\\Connection::exists": "ebf655c70e3945f4",
-    "Core\\FileTransfer\\Connection::list": "90f6168de36194f8",
+    "Core\\FileTransfer\\Connection::list": "ad296229e43f9a8f",
     "Core\\FileTransfer\\Connection::makeDirectory": "d28f851c48c52979",
     "Core\\FileTransfer\\Connection::metadata": "5bd205431c76fe15",
     "Core\\FileTransfer\\Connection::move": "12e3e14e93fb5ff7",
-    "Core\\FileTransfer\\Connection::readBytes": "076253aa568f0164",
+    "Core\\FileTransfer\\Connection::readBytes": "32ffc8241264f783",
     "Core\\FileTransfer\\Connection::readStream": "6261ac9cb5a19f1b",
     "Core\\FileTransfer\\Connection::remove": "d72ae9686561b68f",
     "Core\\FileTransfer\\Connection::removeDirectory": "6b7b77c39b3b50a2",
@@ -6564,7 +6564,7 @@
     "Core\\FileTransfer\\Connection::exists": "bb3f711493221548"
   },
   "help:Core\\FileTransfer\\Connection::list": {
-    "Core\\FileTransfer\\Connection::list": "be9f57af9a63ce55"
+    "Core\\FileTransfer\\Connection::list": "2a136823b39a55fb"
   },
   "help:Core\\FileTransfer\\Connection::makeDirectory": {
     "Core\\FileTransfer\\Connection::makeDirectory": "4a8c03404a110bb4"
@@ -6576,7 +6576,7 @@
     "Core\\FileTransfer\\Connection::move": "bf9f25f6f145e98a"
   },
   "help:Core\\FileTransfer\\Connection::readBytes": {
-    "Core\\FileTransfer\\Connection::readBytes": "1d89b424d8f60d59"
+    "Core\\FileTransfer\\Connection::readBytes": "e2097214c547e6c1"
   },
   "help:Core\\FileTransfer\\Connection::readStream": {
     "Core\\FileTransfer\\Connection::readStream": "d2d81be366c3074b"

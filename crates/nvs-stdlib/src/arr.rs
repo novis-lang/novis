@@ -12041,11 +12041,12 @@ mod tests {
             #[expect(
                 unsafe_code,
                 reason = "`rest` has the member's other arguments, the entry takes the \
-                          subject's one reference, and the answer is this test's"
+                          subject's one reference where it returns `OK`, and the answer \
+                          is this test's"
             )]
-            if let Ok(answer) = unsafe { nvs_runtime::call_unchecked(owned, ctx, &args) } {
-                dropped(answer);
-            }
+            let answer = unsafe { nvs_runtime::call_unchecked(owned, ctx, &args) };
+            // An entry that stops leaves the subject with its caller.
+            dropped(answer.unwrap_or(args[0]));
         })
     }
 
