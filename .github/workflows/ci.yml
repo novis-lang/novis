@@ -374,6 +374,10 @@ jobs:
           cargo nextest run --profile ci --workspace --lib --bins --tests --examples
           ${{ matrix.shard && format('--partition slice:{0}/3', matrix.shard) || '' }}
       - if: (matrix.part == 'tests' && (matrix.shard || 2) == 2 && matrix.name != 'linux-x86_64') || (matrix.name == 'linux-x86_64' && matrix.half == 2)
+        # `--benches` runs each library's unit tests too, all in one process, and nothing there ends
+        # a test that hangs. The step takes 3 to 20 minutes. Its own bound keeps the log that names
+        # such a test, because GitHub keeps no log of a job that ran into the job's bound.
+        timeout-minutes: 40
         run: cargo test --workspace --benches
       # Doc tests are excluded from --all-targets and are real tests for a
       # library this API-heavy.
