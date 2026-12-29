@@ -426,7 +426,7 @@ pub(crate) fn create_dirs(path: &Path) -> io::Result<()> {
 /// `path` is resolved, and the system calls of a socket take a name and no folder handle. On Linux
 /// the folder is walked, the socket is opened as an entry, and `connect` gets the name of that open
 /// handle under `/proc/self/fd`, so it reaches that entry whatever the path names by then.
-/// Elsewhere [`connect_compared`] is the way, and its doc states the bound.
+/// Elsewhere `connect_compared` is the way, and its doc states the bound.
 ///
 /// **What it spends:** one open per level of the path on Linux, and two elsewhere.
 ///
