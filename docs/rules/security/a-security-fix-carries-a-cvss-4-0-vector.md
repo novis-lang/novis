@@ -28,8 +28,8 @@ the property its method reads harms the same with every request, and its author 
 
 | Score | What the sentence says |
 |---|---|
-| 9.0 and above | What the attacker sends becomes a memory address, reaches or changes another visitor's data, or runs as a query or a path |
-| 8.0 to 8.9 | A request, or the reply of a server, stops or blocks the server for everyone, or forges what the program reads |
+| 9.0 and above | What the attacker sends becomes a memory address, or runs as code or a query, so the attacker chooses what is read and changed |
+| 8.0 to 8.9 | A request, or the reply of a server, stops or blocks the server for everyone, forges what the program reads, or gives a visitor another visitor's data that nobody chose |
 | 7.0 to 7.9 | A real attacker who needs more than a request: a package, another account, another website |
 | Below 7.0 | A small or bounded effect |
 
@@ -55,23 +55,31 @@ Novis source running in-process is not that case (SECURITY.md § *What does not 
 | `VC`, `VI`, `VA` | `H` for another request's data or state, anything the program can reach, or a process that stops serving every request. `L` for a bounded leak, or a server that is slower but answers every request. `N` for no effect |
 | `SC`, `SI`, `SA` | The same, for a subsequent system. A missed HTML launderer is `SC:L/SI:L` with `UI:P`, as in FIRST's own cross-site scripting example |
 
-Three cases come up often enough to state:
+Four cases come up often enough to state:
 
 - **Memory unsafety a request can cause** is `VA:H` alone, a crash. It is `VC:H/VI:H/VA:H` only where the
-  sentence says how what the attacker sends becomes an address, or how it reaches another request's data.
-  "Reads freed memory" does not say it.
+  sentence says how what the attacker sends becomes an address. "Reads freed memory", "frees it twice" and
+  "a later request uses it" do not say it.
+- **A reply that reaches the wrong request**, because its connection was used again after a cancel, is
+  `VC:H/VI:L`. The attacker chooses neither whose reply it is nor what it says. NVD's 3.1 vector for the
+  same flaw in another client library, CVE-2023-28859, is high for confidentiality and has no integrity
+  impact.
 - **A lost mark** is a safety check that was missing, and the program still had to use the value unsafely. A
   `tainted` text that became plain is `VI:L`, or `SC:L/SI:L` with `UI:P` where the sink is a page. A
-  `secret` that the program's own code could print is `VC:L`. Either is `H` where code written as the docs
-  show it was open.
-- **A limit that does not hold** is `VA:H` when one request can use a large multiple of what it sent, or
-  time with no bound. It is `VA:L` when the request goes over by a few times that size at most, and not a
-  vulnerability at all when only the attacker's own request dies.
+  `secret` that the program's own code could print is `VC:L`. Where code written as the docs show it was
+  open, the metric of what that code reaches is `H`, and no other one.
+- **A limit that does not hold** is `VA:H` when one request can use memory or time with no known bound,
+  or can end the process. It is `VA:L` when the excess of the largest request is measured and a server has
+  room for it, such as 100 MB or a few seconds of one core. It is not a vulnerability at all when only the
+  attacker's own request dies.
 
 **Declined:**
 - **Scoring every memory error as if it gave full control.** It is the safe reading of "reasonable worst
   case", and it puts a bug that no visitor can cause beside one that leaks another visitor's session. A
   reader who sees many of the first kind stops believing the second.
+- **Lowering a score because few programs have the pattern.** CVSS has no metric for how common a pattern
+  is, `AT:P` already says that one is needed, and anyone can compute the vector again. The entry's text
+  names the pattern, so a reader sees whether their program has it.
 - **Scoring every issue.** A bug with no attacker has no vector. Every metric would be `N`, and a list
   of zeros hides the scores that mean something.
 - **Ordering the work by score.** The priority ordering already puts every security fix first. A score
