@@ -2,17 +2,17 @@
 
 What a session does when the person asks for a changelog summary of the raw changes. The ask comes in
 words such as "write me the changelog summary" or "summarize what changed since v0.0.4". The result is
-a short article for people who use Novis, written above the commit list that `bun nv release --notes`
-renders. It names every change a user can see, in plain words, with a short example for every change
-to what a user writes.
+an article for people who use Novis. It names every change a user can see, in plain words, with a short
+example for a change to what a user writes. When the version has a draft release on GitHub, the same ask
+also replaces the draft's text, as § *The release text* says.
 
 **This file is only the procedure.** The wording is held to AGENTS.md § *Text an end user reads* and
 [prose.md](prose.md), and nothing here restates them. The commit list itself is
 `tools/nv/cmd/release.ts`'s, and this procedure never changes it.
 
-**A person asks for it, always.** The procedure writes nothing into the tree and publishes nothing. The
-summary goes into the reply. It goes into a GitHub release, `CHANGELOG.md` or anywhere else only when
-the person asks for that, each time.
+**A person asks for it, always.** The ask covers the text and the draft release of the version, and
+nothing else. The procedure writes nothing into the tree, never changes `CHANGELOG.md` or a published
+release, and never publishes a draft: that is the person's click.
 
 ## 1. The range
 
@@ -89,8 +89,8 @@ A subject is never enough to write an item from.
   section titles, and it does not greet.
 - **One bullet per change a user sees.** Commits that make one change are one bullet. A bullet is one
   or two sentences: what changed, then what the result is.
-- **At most eight bullets in a section.** Keep the eight a user meets most. One sentence after them
-  says that more are in the commit list.
+- **At most eight bullets in a section.** Keep the eight a user meets most. In a release text the others
+  follow them in a `<details>` block. With no release, one sentence says that more are in `CHANGELOG.md`.
 - **Security fixes** say what an attacker could do before, that it is fixed, and that users should
   update. They are ordered by CVSS 4.0 score, highest first. Each ends with its score and vector as
   `bun nv cvss --list` prints them, the same line `bun nv release --notes` renders. A fix with no
@@ -139,7 +139,29 @@ A `Faster` bullet, first as a commit subject reads and then as a user reads it:
 - `Core\Str::padStart`, `padEnd` and `repeat` are faster on a string that no other variable uses.
 ```
 
-## 6. Check it before handing it over
+## 6. The release text
+
+The text of a draft release has every entry of the version's section in `CHANGELOG.md` once. No entry is
+missing, and none is there twice, as a summary and again in a list. `bun nv release --compose` proves it.
+
+1. **List the entries:** `bun nv release --entries <version>` prints each with its id, such as `S12`. The
+   letter is the section: `S` security, `B` breaking, `N` new, `P` faster, `F` fixes.
+2. **Write the source** under `.agent-tmp/changelog/`: the summary, in which each bullet names the entries it
+   covers, as `{F64}` or `{S35 S62-S63}`. A bullet that is only `- {F64}` becomes the entry's own text, and
+   that is the normal case. An example goes under it.
+3. **Merge only entries that say the same thing about different names,** such as many methods that now check
+   the `memory` limit. The merged line keeps each name, each figure and each second change of its entries.
+4. **Order a section by what a user needs first.** The most important entries are open, and the long lists go
+   into `<details>` blocks by topic. A security fix that needs a change in the user's code goes under *Breaking
+   changes*, where the command prints its score too.
+5. **Compose it:** `bun nv release --compose <source> --version <version> --out <body>`. It fails on an entry that
+   is missing, used twice, merged with one of another score, or under a heading of another severity. It also
+   fails above GitHub's 125,000 characters. Then merge more entries, and never leave one out.
+6. **Replace the draft's text:** `gh release edit v<version> --draft --notes-file <body>`. Read the release first
+   with `gh release view --json isDraft`. A release that is already published is changed only when the person
+   asks for that release by name.
+
+## 7. Check it before handing it over
 
 Write the summary and each example under `.agent-tmp/changelog/`.
 
@@ -154,14 +176,15 @@ Write the summary and each example under `.agent-tmp/changelog/`.
    change. A bullet that only makes sense to somebody who works on Novis is written again.
 5. **Delete `.agent-tmp/changelog/`** once the summary is in the reply.
 
-## 7. Hand it over
+## 8. Hand it over
 
-**The reply carries the summary as raw Markdown source, never rendered.** It is one fenced block
+**With a draft release, the reply links to it** and gives the counts below. It does not repeat the text.
+
+**With no draft, the reply carries the summary as raw Markdown source, never rendered.** It is one fenced block
 opened with ` ````markdown ` and closed with ` ```` `. The fence has four backticks, because the
 examples inside it use three. The person copies the block as it is into the release. Under the block
-the reply gives:
+the reply gives, as it does with a draft:
 
 - the range and its commit count, and the number of bullets in each section;
 - *Not verified*: each item whose effect could not be shown, with its commit;
-- where the summary goes next is the person's call: the GitHub draft release, above its commit list,
-  or nowhere.
+- where a summary with no draft goes next, which is the person's call.

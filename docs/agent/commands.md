@@ -554,6 +554,8 @@ writes nothing:
 
 ```sh
 bun nv release --preview minor     # the exact version and notes a dispatch would produce
+bun nv release --entries 0.1.0     # each changelog entry of a version, with its id
+bun nv release --compose source.md --version 0.1.0 --out body.md  # the release text, each entry once
 ```
 
 `bun nv release --check` is the gate CI's `docs` job runs: the workspace version, the

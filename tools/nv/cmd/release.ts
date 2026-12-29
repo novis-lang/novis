@@ -99,14 +99,15 @@ import { deflateRawSync, gzipSync } from "node:zlib";
 import { parse as parseToml } from "smol-toml";
 import { ROOT } from "../lib/paths.ts";
 import { type ChangeEntry, notesSections, readChanges } from "../lib/changes.ts";
+import { composeText, entriesOf, type NoteEntry } from "../lib/release-text.ts";
 import { run as runProc } from "../lib/proc.ts";
 import { ArgError, parseArgs, pyInt } from "../lib/py.ts";
 
-export const summary = "the release cycle: nv release --plan|--preview|--notes|--apply|--package|--check|--docker-tags|--newest|--fixes-built|--tested";
+export const summary = "the release cycle: nv release --plan|--preview|--notes|--apply|--package|--check|--docker-tags|--newest|--fixes-built|--tested|--entries|--compose";
 
 const USAGE =
   "usage: nv release [-h] (--plan {patch,minor,major} | --preview {patch,minor,major} | --notes VERSION | " +
-  "--apply VERSION | --package | --check | --docker-tags VERSION | --newest VERSION | --fixes-built SHA | --tested SHA) [options]";
+  "--apply VERSION | --package | --check | --docker-tags VERSION | --newest VERSION | --fixes-built SHA | --tested SHA | --entries VERSION | --compose FILE) [options]";
 
 class Fatal extends Error {}
 
@@ -139,7 +140,10 @@ const FORMATTER_SCOPE = "fmt";
 // so the first release would be the one that failed. `--max-per-section` raises it.
 export const SECTION_CAP = 100;
 
-/** The most characters a GitHub release body gets. GitHub's own limit is 125,000. */
+/** GitHub's own limit on the characters of a release body. */
+const GITHUB_CAP = 125_000;
+
+/** The most characters `--notes --body-out` writes, below `GITHUB_CAP`. */
 export const BODY_CAP = 120_000;
 
 // Suffix per runtime base. The default image has none, so `novis:0.4.1` is the one most people type.
@@ -476,6 +480,11 @@ export function releaseBody(notes: string, version: string, url: string, cap: nu
     at = first;
   }
   return lines.join("\n");
+}
+
+/** The entries of `version` in `CHANGELOG.md`, or an error when it has no section. */
+function changelogEntries(version: string): NoteEntry[] {
+  return entriesOf(readFileSync(join(ROOT, "CHANGELOG.md"), "utf8"), version) ?? die(`CHANGELOG.md has no section for ${version}`);
 }
 
 const byCodePoint = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -1077,12 +1086,14 @@ function help(): string {
     "  --newest VERSION               newest=true if no release tag is ahead of VERSION",
     "  --fixes-built SHA              fail if a commit after SHA, the commit that was built, changes shipped code",
     "  --tested SHA                   tested=true if SHA has a green full run of ci.yml, or a green release.yml run",
+    "  --entries VERSION              each entry of CHANGELOG.md's section with its id, such as S12",
+    "  --compose FILE                 the release text from FILE, whose bullets name the entries they cover",
     "",
     "options:",
     "  -h, --help             show this help message and exit",
     "  --version VERSION      exact version, overriding --plan/--preview's arithmetic",
     "  --allow-contract       permit crossing into 0.1.0 (rule:packaging/the-version-contract-starts-at-0-1-0)",
-    "  --out PATH             output file (--notes) or directory (--package)",
+    "  --out PATH             output file (--notes, --compose) or directory (--package)",
     "  --body-out PATH        --notes: also the release body, shortened where GitHub's limit needs it",
     "  --notes-file PATH      the rendered section --apply prepends",
     "  --since TAG            previous tag, when it is not the newest one",
@@ -1098,7 +1109,7 @@ function help(): string {
   ].join("\n");
 }
 
-const MODES = ["--plan", "--preview", "--notes", "--apply", "--package", "--check", "--docker-tags", "--newest", "--fixes-built", "--tested"];
+const MODES = ["--plan", "--preview", "--notes", "--apply", "--package", "--check", "--docker-tags", "--newest", "--fixes-built", "--tested", "--entries", "--compose"];
 
 function usageError(message: string): number {
   console.error(`${USAGE}\nnv release: error: ${message}`);
@@ -1112,7 +1123,7 @@ export async function run(args: string[]): Promise<number> {
     ({ flags, values } = parseArgs(args, {
       flags: ["--package", "--check", "--allow-contract", "--manifests-only", "--github-output", "--floating"],
       valued: [
-        "--plan", "--preview", "--notes", "--apply", "--docker-tags", "--newest", "--fixes-built", "--tested", "--version", "--out", "--body-out", "--notes-file", "--since",
+        "--plan", "--preview", "--notes", "--apply", "--docker-tags", "--newest", "--fixes-built", "--tested", "--entries", "--compose", "--version", "--out", "--body-out", "--notes-file", "--since",
         "--target", "--name", "--archive", "--image", "--variant", "--max-per-section",
       ],
     }));
@@ -1227,6 +1238,21 @@ export async function run(args: string[]): Promise<number> {
         if (proof) console.error(`nv release: ${sha.slice(0, 8)} passed the full suite in ${proof.event} run ${proof.id}.`);
         else console.error(`nv release: ${sha.slice(0, 8)} has no green full CI run; the release runs the full suite.`);
         emitOutput(toGithub, [["tested", proof ? "true" : "false"], ["tested_run", proof?.html_url ?? ""]]);
+        return 0;
+      }
+
+      case "--entries":
+        for (const e of changelogEntries(values.get("--entries")!)) console.log(`${e.id}${e.score ? ` [${e.score}]` : ""} ${e.text}`);
+        return 0;
+
+      case "--compose": {
+        const [version, out] = [values.get("--version"), values.get("--out")];
+        if (!version || !out) die("--compose needs --version and --out");
+        const { text, problems } = composeText(readFileSync(values.get("--compose")!, "utf8"), changelogEntries(version!), GITHUB_CAP);
+        for (const p of problems) console.error(`nv release: ${p}`);
+        if (problems.length > 0) return 1;
+        writeFileSync(out!, quoteMentions(text));
+        console.log(`nv release: wrote ${out}, ${text.length} characters, with every entry of ${version} once`);
         return 0;
       }
 
