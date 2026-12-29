@@ -5555,7 +5555,9 @@ mod tests {
     /// So the hard bound is `1.1`, and a ratio under it fails after three
     /// attempts. Both are floors and not targets: the tree's own per-request cost
     /// is what decides how far above them a given run lands, and closing that
-    /// distance is a perf question this test does not answer.
+    /// distance is a perf question this test does not answer. A runner that gives
+    /// four CPUs one core of time between them judges nothing: there
+    /// [`crate::testing::machine_scaling`] is under the soft bound as well.
     ///
     /// **What the arms measure** is [`requests_on`]'s doc: every per-request cost
     /// above the socket. Not the accept and not the message parse, because driving
@@ -5619,6 +5621,7 @@ mod tests {
             SCALES_BY,
             "A fan-out that serves no more than one core is one to delete, not to keep and \
              explain.",
+            Some(&|| crate::testing::machine_scaling(fleet)),
             || {
                 let mut one_core = Duration::MAX;
                 let mut four_cores = Duration::MAX;

@@ -113,6 +113,12 @@ pub(crate) struct Margin {
 /// `measure` is one attempt, and returns the ratio and the words printed after it. `why` is the
 /// sentence a failure adds after the figure: what the change of kind means. Returns the judged
 /// ratio.
+///
+/// `machine` is for a ratio between many threads and one. It returns the same ratio for threads
+/// that only compute and share nothing, and is asked after an attempt under the hard bound. Where
+/// it is under the soft bound too, the machine itself did not lend the threads their CPUs, which
+/// [`yardstick`]'s one thread cannot see: a virtual machine may be given one core of time for
+/// four. No code reaches the bound there, so the guard warns and judges nothing.
 #[expect(
     clippy::print_stdout,
     reason = "the measured ratio is the guard's output: a CI log that shows only a pass says \
@@ -122,6 +128,7 @@ pub(crate) fn judge_margin(
     what: &str,
     margin: Margin,
     why: &str,
+    machine: Option<&dyn Fn() -> f64>,
     mut measure: impl FnMut() -> (f64, String),
 ) -> f64 {
     let Margin { soft, hard } = margin;
@@ -154,6 +161,18 @@ pub(crate) fn judge_margin(
             }
             return ratio;
         }
+        if let Some(lent) = machine.map(|machine| machine())
+            && lent < soft
+        {
+            warn(
+                what,
+                &format!(
+                    "{ratio:.2}x{detail} was not judged. Threads that share nothing reached only \
+                     {lent:.2}x on this machine, under the soft bound of {soft}x."
+                ),
+            );
+            return ratio;
+        }
         assert!(
             attempt < ATTEMPTS,
             "{what}: {ratio:.2}x{detail} on the last of {ATTEMPTS} attempts, a {load} run, is \
@@ -167,26 +186,73 @@ pub(crate) fn judge_margin(
 /// It does the same work every time, so its two readings differ only when the machine does:
 /// another process on the core, or a clock that dropped under heat. The fastest of five batches.
 fn yardstick() -> f64 {
-    use std::hint::black_box;
     use std::time::{Duration, Instant};
 
-    const STEPS: u32 = 256;
     const RUNS: u32 = 2_000;
-    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
     let mut best = Duration::MAX;
     for _ in 0..5 {
         let at = Instant::now();
-        for _ in 0..RUNS {
-            for _ in 0..STEPS {
-                state ^= state << 13;
-                state ^= state >> 7;
-                state ^= state << 17;
-                state = black_box(state);
-            }
-        }
+        fixed_loop(RUNS);
         best = best.min(at.elapsed());
     }
     best.as_secs_f64() * 1e9 / f64::from(RUNS)
+}
+
+/// `runs` times 256 steps of arithmetic, each on the result of the one before it.
+fn fixed_loop(runs: u32) {
+    const STEPS: u32 = 256;
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    for _ in 0..runs {
+        for _ in 0..STEPS {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state = std::hint::black_box(state);
+        }
+    }
+}
+
+/// What `cpus.len()` threads, one pinned to each of `cpus`, compute in the time one computes on the
+/// first, as a multiple: `cpus.len()` on a machine that lends every CPU whole. Each thread runs
+/// [`yardstick`]'s loop on its own state, so only the machine sets the figure. The best of five
+/// rounds of each side, interleaved, as the guards measure.
+pub(crate) fn machine_scaling(cpus: &[nvs_host::CpuId]) -> f64 {
+    use std::sync::{Arc, Barrier};
+    use std::time::{Duration, Instant};
+
+    /// About 20 ms on one CPU, which is longer than a slice of the scheduler.
+    const RUNS: u32 = 50_000;
+
+    fn on(cpus: &[nvs_host::CpuId]) -> Duration {
+        let ready = Arc::new(Barrier::new(cpus.len() + 1));
+        let workers: Vec<_> = cpus
+            .iter()
+            .map(|cpu| {
+                let ready = Arc::clone(&ready);
+                nvs_host::Worker::spawn(*cpu, move |_| {
+                    ready.wait();
+                    fixed_loop(RUNS);
+                    Instant::now()
+                })
+                .expect("the platform started a worker")
+            })
+            .collect();
+        ready.wait();
+        let started = Instant::now();
+        workers
+            .into_iter()
+            .map(|worker| worker.join().expect("a worker ended in a panic"))
+            .max()
+            .map_or(Duration::ZERO, |finished| finished - started)
+    }
+
+    let mut one = Duration::MAX;
+    let mut every = Duration::MAX;
+    for _ in 0..5 {
+        one = one.min(on(&cpus[..1]));
+        every = every.min(on(cpus));
+    }
+    cpus.len() as f64 * one.as_secs_f64() / every.as_secs_f64()
 }
 
 /// Reports a soft-bound miss where a reader of the run sees it, although the test passes.

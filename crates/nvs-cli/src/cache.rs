@@ -3394,6 +3394,7 @@ mod tests {
             MARGIN,
             "A warm start that costs what a cold one does is a cache that is not worth having, \
              and reopens the file format.",
+            None,
             || {
                 attempt += 1;
                 let mut best: Option<(Duration, Duration)> = None;
