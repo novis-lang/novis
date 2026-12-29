@@ -32,6 +32,9 @@ env:
   # The nightly toolchain that every Miri, ASAN and TSAN job installs and runs.
   # HOLD (revisit 2027-01-07): nightly-2026-12-29 does not compile asn1-rs 0.7.2, the latest, which x509-parser 0.18 needs (E0308 in oid.rs). Write `nightly` again once it does.
   NIGHTLY: nightly-2026-12-28
+  # Those jobs cache the crates and the tools they download, and not `target/`. A nightly that moves
+  # each day never reads a saved build, and the first exact hit restored one with files missing, so
+  # Miri stopped with "can't find crate for serde".
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0        # incremental compilation is noise in CI
   RUST_BACKTRACE: 1
@@ -1685,6 +1688,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: miri-${{ matrix.part }}
+          cache-targets: false
       # Cranelift-dependent crates cannot run under Miri (they execute JIT
       # code), so the front-end crates are tested here and the backend relies
       # on ASAN instead.
@@ -1815,6 +1819,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: miri-units-${{ matrix.crate }}
+          cache-targets: false
       # Built from crates.io at the `test` job's `NEXTEST_VERSION` with its own lock file, and kept
       # by the cache above, so a warm run installs nothing.
       - name: install cargo-nextest
@@ -1896,6 +1901,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: asan
+          cache-targets: false
       # `--tests`, and not the default target set, because a doctest cannot be one of them here:
       # `RUSTFLAGS` instruments the crate, but rustdoc links a doctest binary under `RUSTDOCFLAGS`,
       # so that binary pulls in an instrumented rlib and resolves no `__asan_*` symbol against it —
@@ -1997,6 +2003,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: tsan
+          cache-targets: false
       - name: TSAN test (host and runtime)
         run: bash tools/tsan.sh
 
