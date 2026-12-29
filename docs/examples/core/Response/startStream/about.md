@@ -1,5 +1,5 @@
-Starts a response body that your program sends in parts. `startStream` returns a
-`Core\Response\Stream`, and you call its `write` method once for each part. Use it for a large
+Starts a response body that your program sends in parts. It returns a
+`Core\Response\Stream`. Call its `write` method for each part. Use it for a large
 export, the progress of a long job, or a video.
 
 `$contentType` becomes the `Content-Type` header, so text from a visitor (a `tainted` value) is a

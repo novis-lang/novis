@@ -14824,7 +14824,7 @@
   },
   "/reference/core/response/startstream/": {
     "feature": "Core\\Response::startStream",
-    "hash": "81507c8929634cd5",
+    "hash": "9d194ecdd1b2f3ef",
     "questions": [
       "How do I send a response in parts?",
       "Stream a large CSV export to the browser",

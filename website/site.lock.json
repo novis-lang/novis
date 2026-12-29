@@ -8418,7 +8418,7 @@
     "Core\\Response::setStatus": "c6558db5196b9733"
   },
   "help:Core\\Response::startStream": {
-    "Core\\Response::startStream": "7d0fe8015aecf73f"
+    "Core\\Response::startStream": "34cb38b675209ed6"
   },
   "help:Core\\Response\\Stream::end": {
     "Core\\Response\\Stream::end": "50b58eebb04a99c2"
