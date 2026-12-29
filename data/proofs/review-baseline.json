@@ -9245,7 +9245,6 @@
   "tests/hostile/lang/types/a-member-every-class-of-a-union-declares/03-a-private-property-read-through-the-union.nvs": "ad3cbfa06d0cbce4",
   "tests/hostile/lang/types/array-t/01-a-lookup-table-pushed-past-every-edge-it-has.nvs": "d2fbe800498a93ef",
   "tests/hostile/lang/types/callable-classes-object-shapes/01-names-that-name-nothing-and-a-callable-that-never-comes-back.nvs": "5c29e1729d9bbee2",
-  "tests/hostile/lang/types/callable-classes-object-shapes/02-arguments-a-bare-callable-does-not-accept.nvs": "2b52ee2f6b7a899e",
   "tests/hostile/lang/types/callable-classes-object-shapes/03-names-of-classes-new-cannot-make.nvs": "dae01186b2cf613a",
   "tests/hostile/lang/types/every-binding-has-a-type/01-every-way-a-name-can-be-written-down-at-once.nvs": "4efa137f1684de1f",
   "tests/hostile/lang/types/mixed/01-an-unchecked-value-asked-for-everything-it-is-not.nvs": "50322700291ac95e",
