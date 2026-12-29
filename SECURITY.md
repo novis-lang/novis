@@ -49,6 +49,9 @@ vector and its score, whether you reported the flaw or we found it ourselves. Th
 vector. The release notes list each fix with its score, highest first. The feature's changelog on the
 website shows the same score.
 
+- **Every score starts with what the attacker sends or does.** That is a request, a mail, a file or the
+  reply of another server, a package, another account on the machine, or another website. A fault that no
+  attacker can cause is fixed as a bug and has no score.
 - **Base metrics only.** The threat and environmental metrics describe your deployment, so you set them.
 - **The worst case of a program that uses the feature as documented.** That is how FIRST's user guide
   scores a flaw in a library. A flaw that needs a particular program pattern or a non-default setting is

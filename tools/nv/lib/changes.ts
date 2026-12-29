@@ -5,8 +5,9 @@
 // sentences of `text` in the voice of AGENTS.md § *Text an end user reads*, and `instead`, what to write
 // now, on a `removed` entry and on one with `breaking: true`. `highlight` leads its section, `security`
 // puts it under *Security fixes*, and a `security` entry carries `cvss`, its CVSS 4.0 base vector
-// (`rule:security/a-security-fix-carries-a-cvss-4-0-vector`). The check parses each vector with
-// `lib/cvss.ts`, and the notes print its score.
+// (`rule:security/a-security-fix-carries-a-cvss-4-0-vector`), and `attack`, one sentence that says what
+// the attacker sends or does. The check parses each vector with `lib/cvss.ts`, and the notes print its
+// score and never the `attack`.
 //
 // **The snapshot**, `data/proofs/released.json`, is each feature's behaviour hash (`Hashes.behaviour`,
 // its tests alone) at the last release. `changesProblems` compares the roster now with it: a feature not
@@ -43,6 +44,8 @@ export interface ChangeEntry {
   security?: boolean;
   /** A `security` entry's CVSS 4.0 base vector, `CVSS:4.0/AV:..`. */
   cvss?: string;
+  /** What the attacker of a `security` entry sends or does. A fix with no attacker is not `security`. */
+  attack?: string;
 }
 
 export interface Unseen {
@@ -60,15 +63,25 @@ export interface Released {
   features: Record<string, string>;
 }
 
-const ENTRY_KEYS = new Set(["kind", "features", "text", "breaking", "instead", "highlight", "security", "cvss"]);
+const ENTRY_KEYS = new Set(["kind", "features", "text", "breaking", "instead", "highlight", "security", "cvss", "attack"]);
 
 /**
- * The problems with an entry's `cvss`: a `security` entry has one, a vector that parses and names only
- * the base metrics, and an entry that is not a security fix has none. Threat and environmental metrics
+ * The problems with an entry's `attack` and `cvss`: a `security` entry has both, the vector parses and
+ * names only the base metrics, and an entry that is not a security fix has neither. Threat and environmental metrics
  * are the deployer's to set, so a vector that names one would print a score no reader can compare.
  */
 export function cvssProblems(entry: ChangeEntry): string[] {
-  if (entry.security !== true) return entry.cvss === undefined ? [] : ["has `cvss`, and only a `security` entry is scored"];
+  if (entry.security !== true) {
+    return (["cvss", "attack"] as const).filter((k) => entry[k] !== undefined).map((k) => `has \`${k}\`, and only a \`security\` entry is scored`);
+  }
+  const attack =
+    typeof entry.attack === "string" && entry.attack.trim() !== ""
+      ? []
+      : ["is a security fix with no `attack`: say in one sentence what the attacker sends or does. A fix with no attacker is not `security`"];
+  return [...attack, ...vectorProblems(entry)];
+}
+
+function vectorProblems(entry: ChangeEntry): string[] {
   if (typeof entry.cvss !== "string" || entry.cvss.trim() === "") {
     return ["is a security fix with no `cvss`: give its CVSS 4.0 base vector, scored with `bun nv cvss <vector>`"];
   }

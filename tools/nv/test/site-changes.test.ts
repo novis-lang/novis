@@ -113,29 +113,33 @@ describe("site --check changes", () => {
     const allowed = [
       entry("faster", ["Core\\Str::length"]),
       entry("changed", ["Core\\Str::length"], { highlight: true }),
-      entry("fixed", ["Core\\Str::length"], { security: true, cvss: DOS }),
+      entry("fixed", ["Core\\Str::length"], { security: true, attack: "A visitor sends a long text.", cvss: DOS }),
       entry("changed", ["Core\\Str::length"], { breaking: true, instead: "Write it so." }),
     ];
     expect(check(base, changes(allowed))).toEqual([]);
   });
 
-  test("a security entry needs a base CVSS 4.0 vector that parses, and no other entry has one", () => {
+  test("a security entry needs an attack and a base CVSS 4.0 vector that parses, and no other entry has either", () => {
     const base = snap({ "Core\\Str::length": "aaaa", "Core\\Str::slice": "bbbb", "Core\\Str::trim": "cccc" });
     const fixed = (more: Partial<ChangeEntry>) => entry("fixed", ["Core\\Str::length"], more);
     expect(check(base, changes([fixed({ security: true })]))).toEqual([
+      `${CHANGES} entry 1: is a security fix with no \`attack\`: say in one sentence what the attacker sends or does. A fix with no attacker is not \`security\``,
       `${CHANGES} entry 1: is a security fix with no \`cvss\`: give its CVSS 4.0 base vector, scored with \`bun nv cvss <vector>\``,
     ]);
-    expect(check(base, changes([fixed({ security: true, cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" })]))).toEqual([
+    expect(check(base, changes([fixed({ security: true, attack: "A visitor sends a long text.", cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" })]))).toEqual([
       `${CHANGES} entry 1: cvss: a CVSS 4.0 vector starts with \`CVSS:4.0/\`, and this starts with \`CVSS:3.1\``,
     ]);
-    expect(check(base, changes([fixed({ security: true, cvss: DOS.replace("/SA:N", "") })]))).toEqual([
+    expect(check(base, changes([fixed({ security: true, attack: "A visitor sends a long text.", cvss: DOS.replace("/SA:N", "") })]))).toEqual([
       `${CHANGES} entry 1: cvss: the base metric \`SA\` is missing`,
     ]);
-    expect(check(base, changes([fixed({ security: true, cvss: `${DOS}/E:P` })]))).toEqual([
+    expect(check(base, changes([fixed({ security: true, attack: "A visitor sends a long text.", cvss: `${DOS}/E:P` })]))).toEqual([
       `${CHANGES} entry 1: cvss: names E, and a fix's vector names the base metrics alone`,
     ]);
     expect(check(base, changes([entry("faster", ["Core\\Str::slice"], { cvss: DOS })]))).toEqual([
       `${CHANGES} entry 1: has \`cvss\`, and only a \`security\` entry is scored`,
+    ]);
+    expect(check(base, changes([entry("faster", ["Core\\Str::slice"], { attack: "A visitor sends a long text." })]))).toEqual([
+      `${CHANGES} entry 1: has \`attack\`, and only a \`security\` entry is scored`,
     ]);
   });
 });
@@ -177,7 +181,7 @@ describe("site --changes --release", () => {
     entry("faster", ["Core\\Str::length"], { text: "Faster." }),
     entry("changed", ["Core\\Str::slice"], { text: "A break.", breaking: true, instead: "Write it so." }),
     entry("removed", ["Core\\Str::pad"], { text: "A removal.", instead: "Write it so." }),
-    entry("fixed", ["Core\\Str::slice"], { text: "A hole.", security: true, cvss: DOS }),
+    entry("fixed", ["Core\\Str::slice"], { text: "A hole.", security: true, attack: "A visitor sends a long text.", cvss: DOS }),
     entry("new", ["Core\\Str::trim"], { text: "The headline.", highlight: true }),
   ];
   const HOLE = `- A hole. CVSS 4.0: **8.7 High** ([\`${DOS}\`](https://www.first.org/cvss/calculator/4.0#${DOS}))`;
@@ -223,8 +227,8 @@ describe("site --changes --release", () => {
   test("the security fixes are listed by score, highest first, each with its score and vector", () => {
     const leak = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N";
     const fixes = [
-      entry("fixed", ["Core\\Str::slice"], { text: "A slow hole.", security: true, cvss: DOS }),
-      entry("fixed", ["Core\\Str::trim"], { text: "A wide hole.", security: true, cvss: leak, highlight: true }),
+      entry("fixed", ["Core\\Str::slice"], { text: "A slow hole.", security: true, attack: "A visitor sends a long text.", cvss: DOS }),
+      entry("fixed", ["Core\\Str::trim"], { text: "A wide hole.", security: true, attack: "A visitor sends a long text.", cvss: leak, highlight: true }),
     ];
     expect(notesSections(fixes).slice(0, 4)).toEqual([
       "### Security fixes",
@@ -256,7 +260,7 @@ describe("site --changes --release", () => {
 
   test("a security fix's changelog row carries its vector, score and severity", () => {
     s = scratch();
-    s.put(CHANGES, JSON.stringify({ entries: [entry("fixed", ["Core\\Str::trim"], { text: "A hole.", security: true, cvss: DOS })], unseen: {} }));
+    s.put(CHANGES, JSON.stringify({ entries: [entry("fixed", ["Core\\Str::trim"], { text: "A hole.", security: true, attack: "A visitor sends a long text.", cvss: DOS })], unseen: {} }));
     releaseChanges(s.root, "0.0.5", roster, behaviour);
     expect(JSON.parse(readFileSync(join(s.root, CORE_CHANGELOG), "utf8"))).toEqual({
       "Str.trim": [{ version: "0.0.5", change: "A hole.", cvss: DOS, score: 8.7, severity: "High" }],

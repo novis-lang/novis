@@ -5053,11 +5053,12 @@ known hole stays `unexamined` until its fix has a test.
 
 Every security fix carries a CVSS 4.0 base vector, whether a reporter sent the flaw or a session, a
 review or a test found it. "Security fix" means what `SECURITY.md` § *What counts as a vulnerability*
-lists, and nothing else is scored. The session that confirms the flaw writes the
-vector. While the fix is unreleased, the vector is in the private advisory draft and the summary to the
+lists **and an attacker can cause**, and nothing else is scored. The session that confirms the flaw writes
+the vector. While the fix is unreleased, the vector is in the private advisory draft and the summary to the
 user, and never in the tree. Once the fix lands, it is the `cvss` field of the fix's `changes.json`
-entry, the one with `security: true`. `bun nv site --check changes` fails a security entry that has
-no vector, one that does not parse, and one that names a metric past the base. The release notes list
+entry, the one with `security: true`, beside `attack`, the sentence the next section asks for.
+`bun nv site --check changes` fails a security entry that has no `attack` or no vector, one whose vector
+does not parse, and one that names a metric past the base. The release notes list
 the security fixes by score, highest first, each with its score and vector. The feature's changelog row
 on the website shows the same score, and the published GitHub advisory states the same vector.
 
@@ -5065,6 +5066,28 @@ on the website shows the same score, and the published GitHub advisory states th
 lists. `tools/nv/lib/cvss.ts` is FIRST's reference calculator ported line for line, and
 `tools/nv/test/cvss.test.ts` holds it to FIRST's published examples. A vector is never scored by hand
 or from memory.
+
+**The first question is what the attacker sends or does.** The answer is one sentence, and it is written
+before any metric. An attacker is somebody other than the program's author and its operator, and what they
+control is:
+
+- a request: its content, its size, its timing, closing the connection, and sending it again and again
+- anything else an outsider writes: a mail, an uploaded file, the reply of another server
+- a package or an extension, another account on the machine, or another website in the visitor's browser
+
+With no such sentence the fix is an ordinary bug fix with no score, also where the fault is a memory error.
+**A fault that happens on every run of the code, whatever is sent, is one**: a `finally` block that replaces
+the property its method reads harms the same with every request, and its author sees it.
+
+| Score | What the sentence says |
+|---|---|
+| 9.0 and above | What the attacker sends becomes a memory address, reaches or changes another visitor's data, or runs as a query or a path |
+| 8.0 to 8.9 | A request, or the reply of a server, stops or blocks the server for everyone, or forges what the program reads |
+| 7.0 to 7.9 | A real attacker who needs more than a request: a package, another account, another website |
+| Below 7.0 | A small or bounded effect |
+
+The table checks a vector and never replaces it. A score in another row than its sentence has a metric that
+is wrong.
 
 **What is scored.** Only the base metrics (CVSS-B). Threat and environmental metrics describe a
 deployment, and only the deployer knows it. The flaw is scored for the **reasonable worst case of a
@@ -5087,14 +5110,21 @@ Novis source running in-process is not that case (SECURITY.md § *What does not 
 
 Three cases come up often enough to state:
 
-- **Memory unsafety reachable from request data** is `VC:H/VI:H/VA:H`, unless the flaw is shown to
-  be a crash and nothing more, which is `VA:H` alone.
-- **A secret reaching output** is `VC:H` when it gives access (a key, a password, a session id) and
-  `VC:L` otherwise.
-- **A limit that does not hold** is `VA:H` when the resource it guards is the whole process's, such as
-  its memory, and not a vulnerability at all when only the attacker's own request dies.
+- **Memory unsafety a request can cause** is `VA:H` alone, a crash. It is `VC:H/VI:H/VA:H` only where the
+  sentence says how what the attacker sends becomes an address, or how it reaches another request's data.
+  "Reads freed memory" does not say it.
+- **A lost mark** is a safety check that was missing, and the program still had to use the value unsafely. A
+  `tainted` text that became plain is `VI:L`, or `SC:L/SI:L` with `UI:P` where the sink is a page. A
+  `secret` that the program's own code could print is `VC:L`. Either is `H` where code written as the docs
+  show it was open.
+- **A limit that does not hold** is `VA:H` when one request can use a large multiple of what it sent, or
+  time with no bound. It is `VA:L` when the request goes over by a few times that size at most, and not a
+  vulnerability at all when only the attacker's own request dies.
 
 **Declined:**
+- **Scoring every memory error as if it gave full control.** It is the safe reading of "reasonable worst
+  case", and it puts a bug that no visitor can cause beside one that leaks another visitor's session. A
+  reader who sees many of the first kind stops believing the second.
 - **Scoring every issue.** A bug with no attacker has no vector. Every metric would be `N`, and a list
   of zeros hides the scores that mean something.
 - **Ordering the work by score.** The priority ordering already puts every security fix first. A score
