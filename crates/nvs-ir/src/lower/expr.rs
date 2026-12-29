@@ -9851,7 +9851,7 @@ pub(super) fn test_shape(
             return Some(TestShape::Any(vec![
                 TestShape::Tag(Ty::Array),
                 class_or_core_implementor("Iterable".to_owned(), None),
-                TestShape::Class("Iterator".to_owned()),
+                class_or_core_implementor("Iterator".to_owned(), None),
             ]));
         }
         // `rule:types/callable-values`: a callable object satisfies `callable`
@@ -10084,8 +10084,10 @@ fn found_rows(classes: &[impl ToString]) -> nvs_types::FieldDefault {
 /// interface's descriptor is this unit's, so the descriptor cannot list the
 /// interface. Each such class is therefore one more class test in the chain,
 /// and `is Iterable<T>` holds for a `Core\ObjectMap` as the checker says it
-/// does. The rosters are read directly, so no class is recorded as used. A
-/// label off both rosters is its own class test, and costs nothing more.
+/// does. `Iterator` and `KeyedIterator` take the classes that `iterate()` and
+/// `iterateKeyed()` return (`nvs_stdlib::walk_classes`), for the same reason.
+/// The rosters are read directly, so no class is recorded as used. Any other
+/// label is its own class test, and costs nothing more.
 ///
 /// Known gap: the checker reads `Core\Uuid` as a `Parses` and accepts it for
 /// a `Parses` parameter, but no roster here covers `Parses`, so
@@ -10104,11 +10106,13 @@ fn class_or_core_implementor(label: String, walk: Option<u64>) -> TestShape {
             .iter()
             .map(|(name, _, _)| *name)
             .collect(),
+        "Iterator" => nvs_stdlib::walk_classes(false).collect(),
+        "KeyedIterator" => nvs_stdlib::walk_classes(true).collect(),
         _ => Vec::new(),
     };
     let core: Vec<&str> = core
         .into_iter()
-        .filter(|name| nvs_stdlib::class_has_instances(name))
+        .filter(|name| nvs_stdlib::class_has_descriptor(name))
         .collect();
     let own = match walk {
         Some(walk) => TestShape::ErasedWalk { name: label, walk },

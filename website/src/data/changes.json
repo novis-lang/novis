@@ -3,6 +3,13 @@
     {
       "kind": "fixed",
       "features": [
+        "lang:iteration/core-collections-are-iterable"
+      ],
+      "text": "`is Iterator<mixed>` and `is KeyedIterator<mixed, mixed>` are now `true` for the iterator of a `Core` collection, for example the result of `iterate()` on a `Core\\ObjectSet`. Before, both tests returned `false` for it."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "Core\\Test::answerHttp",
         "Core\\Test::answerSocket"
       ],

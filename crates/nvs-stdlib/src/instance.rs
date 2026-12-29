@@ -1651,6 +1651,25 @@ pub fn class_has_instances(name: &str) -> bool {
     registry::class(name).is_some_and(has_instances)
 }
 
+/// Whether [`class_descriptors`] has a row for `name`: [`class_has_instances`],
+/// and the cursors of [`INTERNAL_CLASSES`], which no source names and the test
+/// for `Iterator` compares with ([`walk_classes`]).
+#[must_use]
+pub fn class_has_descriptor(name: &str) -> bool {
+    class_has_instances(name) || INTERNAL_CLASSES.iter().any(|class| class.name == name)
+}
+
+/// Every `Core` class whose object a program can have as an `Iterator<T>`, or
+/// with `keyed` as a `KeyedIterator<K, V>`: what `iterate()` and
+/// `iterateKeyed()` return at run time. Each answers `advance`, and only a
+/// keyed one answers `key`.
+pub fn walk_classes(keyed: bool) -> impl Iterator<Item = &'static str> {
+    DISPATCH_ROSTER.iter().filter_map(move |(class, rows)| {
+        let answers = |member: &str| rows.iter().any(|(name, _)| *name == member);
+        (answers(sequence::ADVANCE) && answers(sequence::KEY) == keyed).then_some(*class)
+    })
+}
+
 /// `class`'s descriptor, found by the class's address on this thread's
 /// [`FOUND`] and by its name on a miss.
 ///
@@ -1714,7 +1733,8 @@ thread_local! {
 
 /// Every `Core` descriptor a compiled unit may relocate against, as
 /// `(class name, descriptor address)` — one pair per registered class with
-/// instances ([`has_instances`]).
+/// instances ([`has_instances`]), and one per cursor of [`INTERNAL_CLASSES`],
+/// which `$v is Iterator<mixed>` tests against ([`walk_classes`]).
 ///
 /// Three sites write one of these addresses into a unit. A hole-free
 /// `` html`…` `` folds to a `Core\Html\Markup` constant in the unit's constant
@@ -1726,9 +1746,8 @@ thread_local! {
 /// afterwards — the half of this module's § *Decision: the descriptors are one
 /// leaked table for the process* that a per-core table would fail.
 ///
-/// A namespace class and a row-less internal class are both absent, for
-/// [`class_has_instances`]'s reasons: the first has no instances to test for,
-/// and the second no name a program can write.
+/// A namespace class is absent, because it has no instances to test for, and so
+/// is a `crate::ast::PRODUCTIONS` class, which no test names.
 ///
 /// Separate from [`crate::symbols`] because that roster is *code*, under the
 /// name a call site calls it by; a descriptor is data, under a mangled name
@@ -1739,6 +1758,7 @@ pub fn class_descriptors() -> Vec<(&'static str, *const ClassDesc)> {
     registry::CLASSES
         .iter()
         .filter(|class| has_instances(class))
+        .chain(INTERNAL_CLASSES.iter().copied())
         .map(|class| (class.name, descriptor(class)))
         .collect()
 }

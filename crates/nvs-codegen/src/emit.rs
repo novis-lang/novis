@@ -4725,7 +4725,7 @@ impl Emitter<'_, '_> {
                 // an error return rather than an assertion, so a unit built
                 // wrong is reported the way every other backend failure is
                 // instead of taking the process down with it.
-                if self.classes.desc(class).is_none() && !nvs_stdlib::class_has_instances(class) {
+                if self.classes.desc(class).is_none() && !nvs_stdlib::class_has_descriptor(class) {
                     return Err(CodegenError::Internal(format!(
                         "`is {class}` reached codegen in a unit that declares no descriptor for the class"
                     )));
@@ -4736,7 +4736,7 @@ impl Emitter<'_, '_> {
             // instead of failing the unit: what it tests is the lowering, and
             // a class only an extension declares has nothing to compare with.
             TestedClass::IfDeclared(class) => {
-                if self.classes.desc(class).is_none() && !nvs_stdlib::class_has_instances(class) {
+                if self.classes.desc(class).is_none() && !nvs_stdlib::class_has_descriptor(class) {
                     return Ok(self.b.ins().iconst(types::I8, 1));
                 }
                 self.class_desc_value(class)?

@@ -1,0 +1,36 @@
+--TEST--
+`is Iterator<mixed>` is `true` for the walk of a `Core` collection, `is KeyedIterator<mixed, mixed>` for the keyed walk of a map, and neither for another object — `rule:iteration/two-interfaces`
+--FILE--
+<?nvs
+class Box { public int $n = 7; }
+
+class Probe {
+    public static function kinds(object $x): string {
+        string $one = $x is Iterator<mixed> ? "iterator" : "no iterator";
+        string $two = $x is KeyedIterator<mixed, mixed> ? "keyed" : "not keyed";
+        return $one . ", " . $two;
+    }
+}
+
+var $queue = new Core\Task\Channel<string>(2);
+$queue->send("a");
+$queue->close();
+Iterable<string> $sent = $queue;
+echo "channel: ", Probe::kinds($sent->iterate()), "\n";
+
+var $set = new Core\ObjectSet<Box>();
+$set->add(new Box());
+Iterable<Box> $boxes = $set;
+echo "set: ", Probe::kinds($boxes->iterate()), "\n";
+
+var $map = new Core\ObjectMap<string, int>();
+$map->set("a", 1);
+KeyedIterable<string, int> $pairs = $map;
+echo "map: ", Probe::kinds($pairs->iterateKeyed()), "\n";
+
+echo "box: ", Probe::kinds(new Box()), "\n";
+--EXPECT--
+channel: iterator, not keyed
+set: iterator, not keyed
+map: no iterator, keyed
+box: no iterator, not keyed

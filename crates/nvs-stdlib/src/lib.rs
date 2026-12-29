@@ -315,7 +315,7 @@ pub use reflect::{build_descriptions, build_descriptions_sharing};
 /// be an instance of one at all, which is what `nvs_types` admits a written
 /// name as a downcast target on. Re-exported beside the roster above because
 /// it is the same skip asked one class at a time.
-pub use instance::class_has_instances;
+pub use instance::{class_has_descriptor, class_has_instances, walk_classes};
 
 /// The resolver an embedder installs on a context at boot, so a serialized
 /// `Core` instance resolves on the way back in — `nvs_runtime::Ctx`'s
