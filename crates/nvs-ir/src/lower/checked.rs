@@ -17,6 +17,13 @@
 //! for its tag and not walked, and a shape for being an object, so one test
 //! costs one comparison or one descriptor walk.
 //!
+//! **Two types are tested for less than they say**, because a right program
+//! gives a value the whole test fails. A written signature is tested for being
+//! a function: a `callable(static)` parameter is checked in its class at that
+//! class, and a subclass passes a function that takes only the subclass. An
+//! `A&B` is not tested, because a call through `mixed` does not check such an
+//! argument (`rule:types/erased-member-access`).
+//!
 //! With the switch off, [`Lowering::check_read`] and
 //! [`Lowering::emit_type_check`] return before they emit anything, so a unit
 //! has not one instruction more. The switch is process-wide and one-way, like
@@ -89,6 +96,21 @@ impl Lowering<'_> {
         );
     }
 
+    /// `test_shape` for a read at `declared`, with the two types this module's doc
+    /// names tested for less. Both are looked for alone and as a member of a union.
+    fn read_shape(&self, declared: TypeId) -> Option<TestShape> {
+        match self.checked_types.get(declared) {
+            CheckedTy::CallableSig { .. } => Some(TestShape::Class(CALLABLE_MARKER.to_owned())),
+            CheckedTy::Intersection(_) => None,
+            CheckedTy::Union(members) => members
+                .iter()
+                .map(|member| self.read_shape(*member))
+                .collect::<Option<Vec<_>>>()
+                .map(TestShape::Any),
+            _ => test_shape(declared, self.exprs, self.checked_types, self.enums),
+        }
+    }
+
     /// The test itself: `value` against `declared`, or `null` too when
     /// `nullable`. `what` names the read in the message, and is written only
     /// there, so a caller builds no label for a test it does not emit. `cur`
@@ -116,7 +138,7 @@ impl Lowering<'_> {
         if !is_checking_types() || !matches!(ty, Ty::Object | Ty::Tagged) {
             return;
         }
-        let Some(shape) = test_shape(declared, self.exprs, self.checked_types, self.enums) else {
+        let Some(shape) = self.read_shape(declared) else {
             return;
         };
         let shape = match nullable {
