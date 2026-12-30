@@ -1,4 +1,9 @@
 {
   "entries": [],
-  "unseen": {}
+  "unseen": {
+    "Core\\Http\\Stream::events": {
+      "hash": "d984146281105e36",
+      "why": "only a test moved: its body has a longer time bound and a smaller frame, and the method does what it did"
+    }
+  }
 }

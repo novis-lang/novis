@@ -1269,7 +1269,7 @@
     "Core\\Http\\Stream::chunks": "0d619db2bb428520"
   },
   "docs/examples/core/Http-Stream/events/about.md": {
-    "Core\\Http\\Stream::events": "2c0e48743dc54d63"
+    "Core\\Http\\Stream::events": "3f480060851d0f63"
   },
   "docs/examples/core/Http-Stream/header/about.md": {
     "Core\\Http\\Stream::header": "00b9289bb7e64912"
@@ -6786,7 +6786,7 @@
     "Core\\Http\\Stream::chunks": "d3db0b82f867142b"
   },
   "help:Core\\Http\\Stream::events": {
-    "Core\\Http\\Stream::events": "4d02c25991be1436"
+    "Core\\Http\\Stream::events": "5c4b7d74af11855d"
   },
   "help:Core\\Http\\Stream::header": {
     "Core\\Http\\Stream::header": "a23476891c25cc17"
