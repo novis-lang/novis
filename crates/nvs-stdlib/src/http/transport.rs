@@ -1355,13 +1355,16 @@ impl Incoming {
 }
 
 /// A `codec` body of `length` bytes on `source`, for a test of the walks over one.
+///
+/// Its two time bounds are an hour, so neither can end a walk that Miri or a
+/// loaded machine makes slow. `source` is memory, and nothing waits on it.
 #[cfg(test)]
 pub(super) fn coded(
     source: Box<dyn Connection>,
     codec: compress::Codec,
     length: usize,
 ) -> Result<Incoming, Fault> {
-    let wait = Duration::from_secs(60);
+    let wait = Duration::from_secs(3600);
     let framed = Incoming::over(
         source,
         Vec::new(),

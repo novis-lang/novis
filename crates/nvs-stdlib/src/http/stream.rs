@@ -2006,15 +2006,17 @@ mod tests {
     /// that passes while it decodes them, and it does not read to the end.
     ///
     /// The `zstd` frame is written by hand: a window of 8 KiB, and blocks that
-    /// each repeat one byte 4,096 times. Such a block takes four bytes.
+    /// each repeat one byte 512 times. Such a block takes four bytes, and the
+    /// whole frame decodes to 32 KiB, which takes the walk several pulls.
     // covers: Core\Http\Stream::events
     #[test]
     fn a_walk_over_blank_lines_stops_at_a_deadline_that_passes_in_it() {
         const BLOCKS: u32 = 64;
+        const LINES: u32 = 512;
         const REPEATED: u32 = 1;
         let mut frame = vec![0x28, 0xB5, 0x2F, 0xFD, 0x00, 3 << 3];
         for block in 1..=BLOCKS {
-            let header = (4096 << 3) | (REPEATED << 1) | u32::from(block == BLOCKS);
+            let header = (LINES << 3) | (REPEATED << 1) | u32::from(block == BLOCKS);
             frame.extend_from_slice(&header.to_le_bytes()[..3]);
             frame.push(b'\n');
         }
