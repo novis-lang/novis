@@ -18,7 +18,7 @@ tree.
 | An idea, an opinion, a question, a "why is it like that?" | [Discussions](https://github.com/novis-lang/novis/discussions) |
 | A bug, something broken, a doc that is wrong, a concrete proposal | [Issues](https://github.com/novis-lang/novis/issues) |
 | A hole in one of the language's security claims | **neither of those** — [SECURITY.md](SECURITY.md), privately |
-| The wish to hang around, follow along, or help day to day | [Discord](https://discord.gg/8ftMjPeH8h) |
+| Something you made, or the wish to follow along and help others | [Discussions](https://github.com/novis-lang/novis/discussions) |
 | A code change | not yet — [pull requests are not open](#pull-requests-are-not-open-yet), below |
 
 If you are not sure which of the first two it is, open a discussion. Someone will move it.
@@ -38,8 +38,7 @@ does — every one of them becomes a compatibility promise the moment code runs 
 
 This is temporary. Once the language is complete enough that we are happy with it and the core is settled,
 pull requests open and maintenance becomes a shared job between the community and the core team. That will
-be announced here, in [Discussions](https://github.com/novis-lang/novis/discussions) and on
-[Discord](https://discord.gg/8ftMjPeH8h).
+be announced here and in [Discussions](https://github.com/novis-lang/novis/discussions).
 
 Until then, everything else on this page is open and none of it is a consolation prize — at this stage an
 argument against a decision changes more than a patch would. Read the tree, build it, fork it, disagree
@@ -65,8 +64,8 @@ decides whether Novis is any good is mostly not Rust:
 - **Improve the writing.** The docs, the website, the error messages: clearer wording needs no Rust and
   changes how the language is understood. Quote the sentence in an issue and say what it should say
   instead — that lands the same fix without a patch.
-- **Be around.** Answering someone else's question on [Discord](https://discord.gg/8ftMjPeH8h) or in a
-  discussion, or telling people the project exists, is real work and it is short-handed.
+- **Be around.** Answering someone else's question in
+  [Discussions](https://github.com/novis-lang/novis/discussions), or telling people the project exists, is real work and it is short-handed.
 
 None of this needs permission, an introduction or a plan. Open the discussion.
 

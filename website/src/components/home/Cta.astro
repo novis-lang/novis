@@ -5,7 +5,7 @@
  * clears 4.5:1 along the whole gradient.
  */
 import { Icon } from '@astrojs/starlight/components'
-import { DISCORD_URL, GITHUB_URL, INSTALL } from '@config/site.mjs'
+import { DISCUSSIONS_URL, GITHUB_URL, INSTALL } from '@config/site.mjs'
 import { externalLinkAttrs } from '@config/external-links.mjs'
 import { withBase } from '~/lib/base'
 ---
@@ -15,7 +15,7 @@ import { withBase } from '~/lib/base'
   <div class="copy">
     <h2 id="cta-title">Build your next web application with Novis</h2>
     <p>
-      Novis is free and open source. Install it, take the tour, and ask your questions on Discord. Every report
+      Novis is free and open source. Install it, take the tour, and ask your questions in Discussions. Every report
       and every idea helps.
     </p>
   </div>
@@ -28,9 +28,9 @@ import { withBase } from '~/lib/base'
       <Icon name="github" size="1.1rem" />
       GitHub
     </a>
-    <a class="nv-button on-band" href={DISCORD_URL} {...externalLinkAttrs(DISCORD_URL)}>
-      <Icon name="discord" size="1.1rem" />
-      Discord
+    <a class="nv-button on-band" href={DISCUSSIONS_URL} {...externalLinkAttrs(DISCUSSIONS_URL)}>
+      <Icon name="comment-alt" size="1.1rem" />
+      Discussions
     </a>
     <a class="nv-button on-band" href={withBase('/sponsoring/')}>
       <Icon name="heart" size="1.1rem" />

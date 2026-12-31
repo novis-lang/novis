@@ -45,7 +45,7 @@ renders them all at build time, and a member's prose is its `about.md`.
 | `../docs/examples/**` | the proofs sweep | each member's `about.md` and examples, read in place by `src/lib/feature.ts`; the site holds no copy. `bun nv proofs --run` runs each example and diffs it against its `.out` file |
 | `config/site.mjs` | human | **all placeholder URLs live here** — swap them once to go live. It also holds `AREAS`, the four areas the header, the footer, the sidebars and `llms.txt` are built from, and `SPONSOR_CHANNELS`, the ways to give money, and `STATS`, the Matomo server § *Visitor statistics* describes |
 | `src/data/sponsors.json` | human | the sponsor tiers, the sponsors who asked to be named (`name`, `tier`, optional `url` and `logo` under `public/`, and `amount` with `per` — `month` or `once` — only when they asked for that too), the count of those who did not (`unnamed`), and the quarterly reports (`period`, `donors`, `income` after fees, `costs`). Nothing about a sponsor is published without their request: `src/content/docs/datenschutz.mdx` § *Donations and sponsors* is the promise. `src/components/Sponsors.astro` renders it |
-| `config/external-links.mjs` | human | the rule that a link off the site opens in a new tab with `rel="noopener noreferrer nofollow"` — except the project's own repository and Discord links, which open in a new tab with no `rel`: an integration decorates content links at build time, and a component spreads `externalLinkAttrs(href)` onto any anchor it writes itself |
+| `config/external-links.mjs` | human | the rule that a link off the site opens in a new tab with `rel="noopener noreferrer nofollow"` — except links to the project's own repository, which open in a new tab with no `rel`: an integration decorates content links at build time, and a component spreads `externalLinkAttrs(href)` onto any anchor it writes itself |
 
 
 ## How the Core reference works
@@ -198,7 +198,7 @@ and white is the ground the mark's own disc already carries under its lower half
 
 ## Going live checklist
 
-1. Replace `SITE_URL` in `config/site.mjs` — GitHub and Discord already point at the real ones.
+1. Replace `SITE_URL` in `config/site.mjs` — `GITHUB_URL` already points at the real one.
 2. Replace the sitemap URL in `public/robots.txt`.
 3. Replace the demo data in `src/content/docs/impressum.md` and `datenschutz.md`.
 4. Set the Pages source to **GitHub Actions** and the custom domain to `SITE_URL`'s host. No

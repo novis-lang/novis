@@ -3,7 +3,7 @@ import path from 'node:path'
 import { defineConfig } from 'astro/config'
 import starlight from '@astrojs/starlight'
 import sitemap from '@astrojs/sitemap'
-import { SITE_URL, SITE_TITLE, SITE_DESCRIPTION, GITHUB_URL, DISCORD_URL, INSTALL } from './config/site.mjs'
+import { SITE_URL, SITE_TITLE, SITE_DESCRIPTION, GITHUB_URL, DISCUSSIONS_URL, INSTALL } from './config/site.mjs'
 import { baseLinks } from './config/base-links.mjs'
 import { externalLinks } from './config/external-links.mjs'
 import { textSources } from './config/text-sources.mjs'
@@ -121,7 +121,7 @@ export default defineConfig({
       routeMiddleware: './src/routeData.ts',
       social: [
         { icon: 'github', label: 'GitHub', href: GITHUB_URL },
-        { icon: 'discord', label: 'Discord', href: DISCORD_URL },
+        { icon: 'comment-alt', label: 'Discussions', href: DISCUSSIONS_URL },
       ],
       // No "Edit page" link: this is the product's website, and its pages are not edited by
       // visitors. With `editLink` unset, Starlight renders none.

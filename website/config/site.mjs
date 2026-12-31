@@ -3,7 +3,7 @@
  * components, sync scripts — imports from here, so going live is editing this
  * file once. Plain .mjs so both Astro and the Node sync scripts can import it.
  *
- * The repository and the Discord server are real. ⚠ SITE_URL is still the
+ * The repository is real. ⚠ SITE_URL is still the
  * intended domain rather than a deployed one — swap it when the site goes live.
  */
 
@@ -13,8 +13,8 @@ export const SITE_URL = 'https://novis-lang.org'
 /** Public repository. Drives the GitHub header icon and source cross-references. */
 export const GITHUB_URL = 'https://github.com/novis-lang/novis'
 
-/** Community server. Drives the Discord header icon. */
-export const DISCORD_URL = 'https://discord.gg/8ftMjPeH8h'
+/** The community's forum. Drives the Discussions header icon. */
+export const DISCUSSIONS_URL = `${GITHUB_URL}/discussions`
 
 /**
  * The contact address the legal notice and the privacy policy print. The page

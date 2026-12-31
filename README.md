@@ -134,8 +134,8 @@ Nothing is planned after the current release yet.
 ## Contributing
 
 Ideas, questions and disagreements go to [Discussions](https://github.com/novis-lang/novis/discussions).
-Bugs and concrete proposals go to [Issues](https://github.com/novis-lang/novis/issues). Talk with us
-every day on [Discord](https://discord.gg/8ftMjPeH8h). All of these are open to anyone, at any time.
+Bugs and concrete proposals go to [Issues](https://github.com/novis-lang/novis/issues). Both are open
+to anyone, at any time.
 
 **Pull requests are not open yet.** The core team builds the language to one design first. When the
 design is settled, pull requests open. Then the community and the core team maintain Novis together.

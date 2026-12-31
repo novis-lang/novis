@@ -12,7 +12,7 @@ head:
       content: noindex
 ---
 
-import { DISCORD_URL, githubFile } from '@config/site.mjs'
+import { DISCUSSIONS_URL, githubFile } from '@config/site.mjs'
 import { externalLinkAttrs } from '@config/external-links.mjs'
 import ProtectedEmail from '@components/ProtectedEmail.astro'
 
@@ -32,7 +32,7 @@ location of its trade licence (Standort der Gewerbeberechtigung).
 ## Contact
 
 E-mail: <ProtectedEmail /><br />
-Discord: <a href={DISCORD_URL} {...externalLinkAttrs(DISCORD_URL)}>the Novis server</a>
+Forum: <a href={DISCUSSIONS_URL} {...externalLinkAttrs(DISCUSSIONS_URL)}>Novis Discussions on GitHub</a>
 
 ## Business details
 

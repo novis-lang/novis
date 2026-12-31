@@ -7,7 +7,7 @@
  * what comes next in its own text, and `editLink` and `lastUpdated` in
  * astro.config.ts say why the other two are off.
  */
-import { GITHUB_URL, DISCORD_URL, AREAS, INSTALL, githubFile } from '@config/site.mjs'
+import { GITHUB_URL, DISCUSSIONS_URL, AREAS, INSTALL, githubFile } from '@config/site.mjs'
 import { externalLinkAttrs } from '@config/external-links.mjs'
 import { withBase } from '~/lib/base'
 
@@ -26,7 +26,7 @@ const columns = [
       { label: 'Security', href: withBase('/security/') },
       { label: 'Contributing', href: githubFile('CONTRIBUTING.md') },
       { label: 'GitHub', href: GITHUB_URL },
-      { label: 'Discord', href: DISCORD_URL },
+      { label: 'Discussions', href: DISCUSSIONS_URL },
     ],
   },
   {

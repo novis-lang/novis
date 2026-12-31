@@ -3,7 +3,7 @@
  * in a new tab and carries `rel="noopener noreferrer nofollow"`. `noopener`
  * keeps the opened page off our `window`, `noreferrer` keeps our URL out of
  * its logs, `nofollow` says we vouch for nothing we link to. The project's
- * own pages elsewhere — the repository and the Discord server, OWN_LINKS
+ * own pages elsewhere — the repository and everything under it, OWN_LINKS
  * below — are the exception: they open in a new tab too, but carry no `rel`
  * of ours, since we do vouch for them and want them followed.
  *
@@ -30,19 +30,19 @@
  * page that linked it.
  */
 import { isSatteriProcessor } from '@astrojs/markdown-satteri'
-import { SITE_URL, GITHUB_URL, DISCORD_URL } from './site.mjs'
+import { SITE_URL, GITHUB_URL } from './site.mjs'
 
 /** The `rel` every external link carries, except one of our own. */
 export const EXTERNAL_REL = 'noopener noreferrer nofollow'
 
 /** Prefixes of the project's own pages off the site: new tab, no `rel`. */
-export const OWN_LINKS = [GITHUB_URL, DISCORD_URL]
+export const OWN_LINKS = [GITHUB_URL]
 
 const siteOrigin = new URL(SITE_URL).origin
 
 /**
  * Whether `href` is one of the project's own pages elsewhere — the
- * repository, anything under it (a blob link), the Discord invite.
+ * repository, or anything under it (a blob link, the discussions).
  * @param {string} href
  * @returns {boolean}
  */
