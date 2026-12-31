@@ -4664,10 +4664,12 @@ mod tests {
     // covers: Core\BigInt::parse
     #[test]
     fn long_text_that_is_no_number_is_judged_before_the_memory_limit() {
+        // Under Miri both the text and the limit are an eighth of the size.
+        let part = if cfg!(miri) { 8 } else { 1 };
         let long = |digit: &str| {
             let mut ctx = Ctx::buffered();
-            let text = text(&digit.repeat(600_000));
-            ctx.set_memory_limit(1 << 20);
+            let text = text(&digit.repeat(600_000 / part));
+            ctx.set_memory_limit((1 << 20) / part);
             let refused = call(
                 nvs_core_bigint_parse::HELPER,
                 &mut ctx,

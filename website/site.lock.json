@@ -450,7 +450,7 @@
     "Core\\BigInt::ofUint": "cc2524732bd4bea0"
   },
   "docs/examples/core/BigInt/parse/about.md": {
-    "Core\\BigInt::parse": "52ea48b2100451f1"
+    "Core\\BigInt::parse": "3883135f76ecb0b0"
   },
   "docs/examples/core/BigInt/plus/about.md": {
     "Core\\BigInt::plus": "0eaaeb0c17f7d053"
@@ -1170,7 +1170,7 @@
     "Core\\Html::parse": "8f80e7e32019d1df"
   },
   "docs/examples/core/Html/sanitize/about.md": {
-    "Core\\Html::sanitize": "a6916a9d937f978f"
+    "Core\\Html::sanitize": "eed8b9172ef9ec38"
   },
   "docs/examples/core/Html/toSource/about.md": {
     "Core\\Html::toSource": "4a1f691c4ff2e184"
@@ -3093,7 +3093,7 @@
     "Core\\Str::fold": "1147932dc65e6d29"
   },
   "docs/examples/core/Str/format/about.md": {
-    "Core\\Str::format": "40203d4072a489b1"
+    "Core\\Str::format": "3e75a125c92d8e8b"
   },
   "docs/examples/core/Str/fromCodePoint/about.md": {
     "Core\\Str::fromCodePoint": "79592b25e57aac9a"
@@ -5895,7 +5895,7 @@
     "Core\\BigInt::ofUint": "d0b0e3c1cebfe0ad"
   },
   "help:Core\\BigInt::parse": {
-    "Core\\BigInt::parse": "51df7c09f75829aa"
+    "Core\\BigInt::parse": "2cffe4c093d80cd3"
   },
   "help:Core\\BigInt::plus": {
     "Core\\BigInt::plus": "dfd6013eb2bca7c1"
@@ -6684,7 +6684,7 @@
     "Core\\Html::parse": "fcb59a68bacc37bc"
   },
   "help:Core\\Html::sanitize": {
-    "Core\\Html::sanitize": "07a5bafb03725e71"
+    "Core\\Html::sanitize": "b2aab8b9392f548a"
   },
   "help:Core\\Html::toSource": {
     "Core\\Html::toSource": "b64b3ed3eec21176"
@@ -8685,7 +8685,7 @@
     "Core\\Str::fold": "2b0c76769e39208a"
   },
   "help:Core\\Str::format": {
-    "Core\\Str::format": "0d4fe4b611a9abfb"
+    "Core\\Str::format": "f5617cd7ecc1c528"
   },
   "help:Core\\Str::fromCodePoint": {
     "Core\\Str::fromCodePoint": "784685a77e068f1f"

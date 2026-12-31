@@ -1143,6 +1143,7 @@ mod tests {
     /// Rust's formatter panics for a precision past 65,535, and the digits past
     /// the last one an `f64` has are zeros.
     // covers: Core\Str::format
+    #[cfg_attr(miri, ignore = "it writes 70,000 digits several times")]
     #[test]
     fn a_precision_past_the_formatters_own_limit_writes_zeros() {
         let zeros = "0".repeat(69_999);

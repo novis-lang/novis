@@ -1,9 +1,21 @@
 {
   "entries": [],
   "unseen": {
+    "Core\\BigInt::parse": {
+      "hash": "3b6283c9491a29de",
+      "why": "only a test moved: it has a smaller input under Miri, or does not run there, and the method does what it did"
+    },
+    "Core\\Html::sanitize": {
+      "hash": "b1853bbcbda720da",
+      "why": "only a test moved: it has a smaller input under Miri, or does not run there, and the method does what it did"
+    },
     "Core\\Http\\Stream::events": {
       "hash": "d984146281105e36",
       "why": "only a test moved: its body has a longer time bound and a smaller frame, and the method does what it did"
+    },
+    "Core\\Str::format": {
+      "hash": "82d99e09f57aa4c3",
+      "why": "only a test moved: it has a smaller input under Miri, or does not run there, and the method does what it did"
     }
   }
 }

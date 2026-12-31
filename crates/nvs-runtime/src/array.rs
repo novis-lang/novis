@@ -6483,7 +6483,7 @@ mod tests {
     #[test]
     fn a_list_the_memory_limit_stops_from_becoming_a_map_frees_its_values() {
         // The rooms are fewer under Miri, and the first one, with no room at all, still refuses.
-        const STEP: usize = if cfg!(miri) { 8 << 10 } else { 1 << 10 };
+        const STEP: usize = if cfg!(miri) { 16 << 10 } else { 1 << 10 };
         let mut before = 0;
         let mut refused = 0;
         // The first pass makes what a thread keeps for its later contexts.

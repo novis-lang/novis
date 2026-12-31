@@ -4436,8 +4436,9 @@ mod tests {
     // covers: Core\Html::sanitize
     #[test]
     fn children_under_many_unwrapped_elements_are_moved_no_level_at_a_time() {
-        const LEVELS: usize = 400;
-        const CHILDREN: usize = 100;
+        // Under Miri a list for each level is still more than the 64 allowed below.
+        const LEVELS: usize = if cfg!(miri) { 150 } else { 400 };
+        const CHILDREN: usize = if cfg!(miri) { 40 } else { 100 };
         let document = format!("{}{}", "a<x>".repeat(LEVELS), "<br>".repeat(CHILDREN));
         let tree = parse(&document);
         let before = nvs_runtime::budget::allocations();
@@ -4730,9 +4731,10 @@ mod tests {
     // covers: Core\Html::sanitize
     #[test]
     fn a_tree_at_the_cap_is_unchanged_when_it_is_sanitized_again() {
-        // Miri takes minutes for every count, so it starts at the cap itself.
-        let below = if cfg!(miri) { 0 } else { 8 };
-        for open in OPEN_ELEMENTS_CAP - below..OPEN_ELEMENTS_CAP + 2 {
+        // Miri takes minutes for every count, so it reads the cap itself alone, with every second
+        // document. Those still have each way an element opens with no start tag of its own.
+        let (below, above, step) = if cfg!(miri) { (0, 1, 2) } else { (8, 2, 1) };
+        for open in OPEN_ELEMENTS_CAP - below..OPEN_ELEMENTS_CAP + above {
             let divs = "<div>".repeat(open);
             for document in [
                 format!("<p><b><i></p>{divs}x"),
@@ -4742,7 +4744,10 @@ mod tests {
                 format!("{divs}<table><td>x<td>y<tr><td>z"),
                 format!("{divs}<table><td><table><td>x"),
                 format!("{divs}<table><caption>x<col><tr><th>y"),
-            ] {
+            ]
+            .into_iter()
+            .step_by(step)
+            {
                 let once = settled(&document, false, "a test").expect("no memory limit");
                 let again = settled(&once, false, "a test").expect("no memory limit");
                 assert!(
@@ -4760,7 +4765,7 @@ mod tests {
     // covers: Core\Html::sanitize
     #[test]
     fn copies_of_a_formatting_element_grow_with_the_document_and_not_its_square() {
-        const BLOCKS: usize = if cfg!(miri) { 60 } else { 2_000 };
+        const BLOCKS: usize = if cfg!(miri) { 8 } else { 2_000 };
         let title = "t".repeat(4 * BLOCKS);
         for block in ["<p>x", "<p>x</b>", "<p><i>x</b>"] {
             let document = format!("<b title={title}>{}", block.repeat(BLOCKS));
@@ -4776,9 +4781,10 @@ mod tests {
             assert_eq!(clean.matches('x').count(), BLOCKS, "{block}");
         }
         // A short document is far from the limit: each paragraph keeps the title.
-        let short = format!("<p><b title=a>x</p>{}", "<p>x</p>".repeat(20));
+        let more = if cfg!(miri) { 5 } else { 20 };
+        let short = format!("<p><b title=a>x</p>{}", "<p>x</p>".repeat(more));
         let clean = settled(&short, false, "a test").expect("no memory limit");
-        assert_eq!(clean, "<p><b title=\"a\">x</b></p>".repeat(21));
+        assert_eq!(clean, "<p><b title=\"a\">x</b></p>".repeat(more + 1));
     }
 
     /// A link left open around many blocks settles in one call, also when more

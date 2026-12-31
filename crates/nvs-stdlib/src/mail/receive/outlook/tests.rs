@@ -266,10 +266,15 @@ fn a_property_larger_than_eight_bytes_is_read_from_its_own_stream() {
 /// [`MAX_REREAD`] times the input, and a normal message is far below that.
 #[test]
 fn a_stream_named_many_times_is_read_within_a_bound() {
+    // Under Miri the stream and what is left to read are an eighth of the size. In both runs the
+    // reads that are asked for add up to several times the bound.
+    const PART: u64 = if cfg!(miri) { 8 } else { 1 };
+    const STREAM: usize = if cfg!(miri) { 8 << 10 } else { 64 << 10 };
+    const READS: usize = if cfg!(miri) { 40 } else { 1_000 };
     let mut fixture = sample(false);
     fixture
         .props
-        .push((0x1013, Written::Binary(vec![b'a'; 64 << 10])));
+        .push((0x1013, Written::Binary(vec![b'a'; STREAM])));
     let raw = fixture.build();
     let bound = u64::try_from(raw.len()).unwrap() * MAX_REREAD;
 
@@ -280,11 +285,14 @@ fn a_stream_named_many_times_is_read_within_a_bound() {
     assert!(file.left > bound / 2, "{} of {bound} left", file.left);
 
     let mut file = Compound::open(&raw).unwrap();
-    let read: usize = (0..1_000)
+    let bound = bound / PART;
+    file.left /= PART;
+    let read: usize = (0..READS)
         .filter_map(|_| file.stream(Path::new("/__substg1.0_10130102")))
         .map(|bytes| bytes.len())
         .sum();
     let read = u64::try_from(read).unwrap();
+    assert!(u64::try_from(STREAM * READS).unwrap() > 2 * bound);
     assert!(
         read > 0 && read <= bound,
         "{read} bytes for a bound of {bound}"
@@ -1209,8 +1217,9 @@ fn the_sector_tables_of_an_outlook_file_stop_at_the_memory_limit() {
 
 /// The limit changes nothing in a file that fits it.
 #[test]
+#[cfg_attr(miri, ignore = "it takes minutes with two recipients")]
 fn an_outlook_file_with_many_recipients_is_read_within_the_limit() {
-    const COUNT: usize = if cfg!(miri) { 10 } else { 300 };
+    const COUNT: usize = 300;
     let raw = Fixture {
         messages: vec![with_recipients(COUNT)],
         ..with_recipients(COUNT)

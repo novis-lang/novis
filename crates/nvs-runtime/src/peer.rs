@@ -179,7 +179,9 @@ impl Drop for Delivery {
 /// it — a connection that is running at all empties its whole queue at every
 /// wait — so reaching it means this subscriber has not run for 256 publishes,
 /// which is `rule:core-classes/topic`'s "slow subscriber" and not a burst.
-pub const INBOX_CAP: usize = 256;
+///
+/// Under Miri it is 12, so that a test which fills a queue ends in time there.
+pub const INBOX_CAP: usize = if cfg!(miri) { 12 } else { 256 };
 
 /// How many topics one connection may have joined at once before the next
 /// `subscribe` is refused.

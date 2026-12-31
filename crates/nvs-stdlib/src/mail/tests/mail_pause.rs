@@ -353,9 +353,9 @@ fn send_many(accounts: &Accounts, limits: &Limits, n: usize, at: Instant) -> usi
 }
 
 /// The rate `take` reports once the account has used it up at `at`, or `None` once it sends
-/// without a rate.
+/// without a rate. A hundred messages are far more than any rate the tests here reach.
 fn rate_at(accounts: &Accounts, limits: &Limits, at: Instant) -> Option<u64> {
-    for _ in 0..10_000 {
+    for _ in 0..100 {
         match accounts.take(ACCOUNT, limits, 1, at) {
             Take::Slowed { rate, .. } => return Some(rate),
             Take::Full { .. } => return None,

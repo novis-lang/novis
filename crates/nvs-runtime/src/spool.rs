@@ -838,7 +838,9 @@ pub struct Input {
 ///
 /// A client writes a value in a few bytes, and the replacement is made after the request, where no
 /// memory limit counts. So text with more of them is left out of the record whole.
-pub const SECRETS_MAX: usize = 4096;
+///
+/// Under Miri it is 64, because reading 4,096 values takes longer there than one test may run.
+pub const SECRETS_MAX: usize = if cfg!(miri) { 64 } else { 4096 };
 
 /// Whether `kept` has at most [`SECRETS_MAX`] entries, once those of one range count as one.
 /// Two readers of one body name the same ranges. `range` is the start and the end of an entry.

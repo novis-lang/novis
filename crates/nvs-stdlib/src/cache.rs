@@ -1227,7 +1227,9 @@ const DEFAULT_FILL_WAIT: Duration = nvs_config::defaults::CACHE_MEMORY_FILL_WAIT
 /// a reason about *when* the map exists: it is created before a worker does
 /// under `nvs serve`, and there is one worker under `nvs run`, so the number
 /// cannot be read from either.
-const SHARDS: usize = 64;
+///
+/// Under Miri it is 8, so that a test which fills every piece ends in time there.
+const SHARDS: usize = if cfg!(miri) { 8 } else { 64 };
 
 /// The memory tier itself: the one map every core of this process reads and
 /// writes, in [`SHARDS`] pieces behind a read/write lock each.
