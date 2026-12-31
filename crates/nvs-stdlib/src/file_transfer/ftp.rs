@@ -72,7 +72,9 @@ pub(crate) const REPLY_MAX: usize = 1 << 20;
 
 /// The most lines of one reply: 4,096. [`REPLY_MAX`] counts the text alone, and an empty line has
 /// none while its entry in the list still takes memory. `FEAT` and `HELP` send under 100 lines.
-pub(crate) const REPLY_LINES: usize = 4096;
+///
+/// Under Miri it is 256, so that a test which reads the most lines ends in time there.
+pub(crate) const REPLY_LINES: usize = if cfg!(miri) { 256 } else { 4096 };
 
 /// The longest listing line: 64 KiB. A listing line is a name and its facts, and a name on any
 /// file system is at most a few kilobytes.

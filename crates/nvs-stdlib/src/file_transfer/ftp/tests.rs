@@ -1285,7 +1285,7 @@ fn a_greeting_of_many_empty_lines_is_an_error() {
     let (block, state, thread, _dir) = started(fake, None);
     let fault = Ftp::over(block, MEMBER).expect_err("a greeting past the bound");
     assert!(
-        said(&fault).contains("more than 4096 lines"),
+        said(&fault).contains(&format!("more than {} lines", super::REPLY_LINES)),
         "{}",
         said(&fault)
     );
