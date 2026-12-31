@@ -280,7 +280,11 @@ impl Args {
                         _ => started.link.clone(),
                     };
                     _entry = Listed::write(started, data, project);
-                    eprintln!("the debug viewer is at {link}");
+                    // One write, because the server that started this service prints to the same
+                    // standard error. `eprintln!` writes the text and the link one after the
+                    // other, and a reader that waits for the link could meet other text in it.
+                    let line = format!("the debug viewer is at {link}\n");
+                    let _ = std::io::stderr().write_all(line.as_bytes());
                     if loopback {
                         eprintln!("  run `nvs debug open` to open it in your browser and sign in");
                     }

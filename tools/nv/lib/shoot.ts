@@ -251,7 +251,8 @@ async function viewerShot(shot: Extract<Shot, { kind: "viewer" }>, fixture: stri
       signal: stop.signal,
       env: { NOVIS_NO_INIT: "1", NO_COLOR: "1" },
       hang: false,
-      onText: (t) => (printed += t),
+      // By line, so text of one stream never lands inside a line of the other.
+      onLine: (l) => (printed += `${l}\n`),
     });
     let exited = false;
     void served.then(() => (exited = true));
@@ -260,10 +261,15 @@ async function viewerShot(shot: Extract<Shot, { kind: "viewer" }>, fixture: stri
         if (exited) throw new Error(`\`nvs serve\` exited: ${(await served).stderr.trim().split("\n").slice(-5).join(" / ")}`);
         return re.exec(printed)?.[1] ?? null;
       };
-      const server = await until("`nvs serve` printed no address", found(/listening on (http:\/\/\S+)/));
+      const says = async (what: string, re: RegExp) => {
+        const got = await until(what, found(re)).catch((why: Error) => why);
+        if (!(got instanceof Error)) return got;
+        throw new Error(`${got.message}. ${exited ? "It exited" : "It still runs"}, and printed: ${printed.trim().split("\n").slice(-10).join(" / ")}`);
+      };
+      const server = await says("`nvs serve` printed no address", /listening on (http:\/\/\S+)/);
       // The token is needed on every request: the link sets the cookie that carries it, so the API
       // calls send that cookie and the browser opens the link first.
-      const bare = new URL(await until("`nvs serve` started no debug viewer", found(/the debug viewer is at (http:\/\/\S+)/)));
+      const bare = new URL(await says("`nvs serve` started no debug viewer", /the debug viewer is at (http:\/\/\S+)/));
       const link = new URL(await viewerLink(nvs, join(dir, "data"), configs, app, bare.host));
       const viewer = link.origin;
       const admitted = await fetch(link, { redirect: "manual" });
