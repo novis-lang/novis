@@ -1,0 +1,22 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Show a program, a package, a tool or an article. Small and unfinished projects are welcome.
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you make?
+      description: Tell us what it does. You can add screenshots.
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link
+      placeholder: https://example.com
+  - type: textarea
+    id: learned
+    attributes:
+      label: What was easy, and what was hard?
+      description: This helps us to improve Novis.

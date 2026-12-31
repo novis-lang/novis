@@ -1,5 +1,11 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Question
+    url: https://github.com/novis-lang/novis/discussions/new?category=q-a
+    about: Ask how something works, or get help with your code.
+  - name: Idea or opinion
+    url: https://github.com/novis-lang/novis/discussions/new?category=ideas
+    about: Talk about an idea before it is a complete feature request.
   - name: Security problem
     url: https://github.com/novis-lang/novis/security/advisories/new
     about: Tell us in private. Please do not open a public issue.
