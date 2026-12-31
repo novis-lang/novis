@@ -4063,7 +4063,7 @@ pub(crate) mod tests {
     fn memory_tier_is_one_map_every_core_reads() {
         /// Long enough that a loaded machine is not why this fails, and short
         /// enough that a wrong lock is a failure rather than a wedged run.
-        const WAIT: Duration = Duration::from_secs(5);
+        const WAIT: Duration = Duration::from_secs(if cfg!(miri) { 60 } else { 5 });
 
         let _serial = TIER.lock();
 

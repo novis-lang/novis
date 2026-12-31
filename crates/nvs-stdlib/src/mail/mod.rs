@@ -2723,7 +2723,7 @@ mod tests {
             limits,
             recipients: 1,
             acquire,
-            until: Instant::now() + Duration::from_secs(60),
+            until: Instant::now() + Duration::from_secs(3600),
             store: None,
             lease: Duration::from_secs(60),
             unlimited: false,
@@ -2750,7 +2750,7 @@ mod tests {
         take_slots(&mut ctx, &slots, "Core\\Mail::send")
             .expect("the second message, in the next second");
         assert!(
-            started.elapsed() <= Duration::from_secs(2),
+            started.elapsed() <= Duration::from_secs(if cfg!(miri) { 30 } else { 2 }),
             "the wait was longer than one window"
         );
     }

@@ -499,7 +499,9 @@ mod tests {
     use base64::engine::general_purpose::STANDARD;
     use nvs_config::mail::Tls;
 
-    use super::super::smtp::tests::{Fake, MESSAGE, ada, block, localhost, send_to, serve};
+    use super::super::smtp::tests::{
+        Fake, MESSAGE, PATIENCE, ada, block, localhost, send_to, serve,
+    };
     use super::*;
 
     /// A fake token server on a loopback port: one connection per reply in `replies`, each
@@ -516,7 +518,7 @@ mod tests {
                 let Ok((socket, _)) = listener.accept() else {
                     break;
                 };
-                drop(socket.set_read_timeout(Some(Duration::from_secs(10))));
+                drop(socket.set_read_timeout(Some(PATIENCE)));
                 let Ok(session) = rustls::ServerConnection::new(Arc::clone(&certificate)) else {
                     break;
                 };
@@ -570,7 +572,7 @@ mod tests {
     }
 
     fn soon() -> Instant {
-        Instant::now() + Duration::from_secs(10)
+        Instant::now() + PATIENCE
     }
 
     /// Two sends through a client-credentials block fetch one token and sign in with it twice.

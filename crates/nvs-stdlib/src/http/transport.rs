@@ -4713,8 +4713,8 @@ pub(crate) mod tests {
             Box::new(std::io::Cursor::new(Vec::new())),
             raw[end + 4..].to_vec(),
             super::frame_of(&headers, "test")?,
-            Duration::from_secs(1),
-            Instant::now() + Duration::from_secs(10),
+            Duration::from_secs(3600),
+            Instant::now() + Duration::from_secs(3600),
             "test",
             None,
         )?;
@@ -5016,8 +5016,8 @@ pub(crate) mod tests {
             Box::new(std::io::Cursor::new(Vec::new())),
             Vec::new(),
             super::Frame::UntilClose,
-            Duration::from_secs(1),
-            Instant::now() + Duration::from_secs(10),
+            Duration::from_secs(3600),
+            Instant::now() + Duration::from_secs(3600),
             "test",
             None,
         )
@@ -5514,8 +5514,7 @@ pub(crate) mod tests {
             body: b"okend".to_vec(),
             after: 4,
         };
-        // Each read clears a 64 KiB buffer, which takes Miri about a second, and a reply has 60
-        // seconds. Pieces of 3 still cut between the two octets that end the first chunk.
+        // Each read clears a 64 KiB buffer, which takes Miri a second or more. Pieces of 3 still cut between the two octets that end the first chunk.
         let (step, pieces): (usize, &[usize]) = if cfg!(miri) {
             (17, &[3, usize::MAX])
         } else {
@@ -6423,8 +6422,8 @@ pub(crate) mod tests {
             Box::new(source),
             first.to_vec(),
             super::Frame::Chunked,
-            Duration::from_secs(5),
-            Instant::now() + Duration::from_secs(5),
+            Duration::from_secs(3600),
+            Instant::now() + Duration::from_secs(3600),
             "test",
             Some(super::Reuse {
                 key: key.to_owned(),

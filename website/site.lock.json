@@ -537,7 +537,7 @@
     "Core\\Bytes::unpack": "5abaf2d2df6786a4"
   },
   "docs/examples/core/Cache/memory/about.md": {
-    "Core\\Cache::memory": "c0ecc6997340372b"
+    "Core\\Cache::memory": "b63bb88c70340592"
   },
   "docs/examples/core/Cache/shared/about.md": {
     "Core\\Cache::shared": "28b930744482681a"
@@ -5982,7 +5982,7 @@
     "Core\\Bytes::unpack": "fbbf457579ad96c0"
   },
   "help:Core\\Cache::memory": {
-    "Core\\Cache::memory": "db7c18cec46771c0"
+    "Core\\Cache::memory": "f7ef94c702363cdd"
   },
   "help:Core\\Cache::shared": {
     "Core\\Cache::shared": "4ca4897d39d07e89"

@@ -7,8 +7,9 @@ use std::time::{Duration, Instant};
 use super::{Connection, Frame, Framed, Incoming, Session};
 use crate::fuzz::{Peer, verdict};
 
-/// How long a body waits for its peer. A hang guard: [`Peer`] never waits.
-const PATIENCE: Duration = Duration::from_secs(60);
+/// How long a body waits for its peer. [`Peer`] never waits, so this is an hour: the bound must not
+/// end a body that Miri or a loaded machine reads slowly.
+const PATIENCE: Duration = Duration::from_secs(3600);
 
 /// What ends the body of a reply.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

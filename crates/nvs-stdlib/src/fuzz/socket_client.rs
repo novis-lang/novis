@@ -10,8 +10,9 @@ use tungstenite::protocol::{Role, WebSocket};
 use super::{Open, framing_of, heard, transport};
 use crate::fuzz::{Owned, Peer};
 
-/// How long the client waits for its peer. A hang guard: [`Peer`] never waits.
-const PATIENCE: Duration = Duration::from_secs(60);
+/// How long the client waits for its peer. [`Peer`] never waits, so this is an hour: the bound must
+/// not end a session that Miri or a loaded machine reads slowly.
+const PATIENCE: Duration = Duration::from_secs(3600);
 
 /// One message a WebSocket server sent.
 #[derive(Debug, PartialEq, Eq)]

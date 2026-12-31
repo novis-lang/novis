@@ -1023,6 +1023,11 @@ pub(crate) mod tests {
 
     use super::*;
 
+    /// How long a send and its fake server wait for each other. Miri takes seconds for a step that
+    /// a compiled test takes no time for.
+    pub(in crate::mail) const PATIENCE: Duration =
+        Duration::from_secs(if cfg!(miri) { 240 } else { 10 });
+
     /// The extension reader, over the three things an `EHLO` reply can do to
     /// it: name the endpoint on its first line, spell a keyword in whatever
     /// case it likes, and carry parameters after it.
@@ -1077,7 +1082,7 @@ pub(crate) mod tests {
                 let mut rest = Vec::new();
                 drop(stream.read_to_end(&mut rest));
             });
-            let until = Instant::now() + Duration::from_secs(10);
+            let until = Instant::now() + PATIENCE;
             let Err(fault) = Session::open(address, &block(Tls::None), until, "Core\\Mail::send")
             else {
                 panic!("a greeting past its cap was read");
@@ -1164,7 +1169,7 @@ pub(crate) mod tests {
             port: 0,
             from: "noreply@example.com".to_owned(),
             from_name: None,
-            timeout: Duration::from_secs(10),
+            timeout: PATIENCE,
             credential: None,
             oauth: None,
             tls,
@@ -1333,7 +1338,7 @@ pub(crate) mod tests {
         {
             let mut seen = Vec::new();
             drop(socket.set_nonblocking(false));
-            drop(socket.set_read_timeout(Some(Duration::from_secs(10))));
+            drop(socket.set_read_timeout(Some(PATIENCE)));
             let secure = |socket: &std::net::TcpStream| -> Option<Box<dyn Duplex>> {
                 let config = Arc::clone(fake.certificate.as_ref()?);
                 let session = rustls::ServerConnection::new(config).ok()?;
@@ -1453,7 +1458,7 @@ pub(crate) mod tests {
         deliver(
             address,
             endpoint,
-            Instant::now() + Duration::from_secs(10),
+            Instant::now() + PATIENCE,
             &Envelope { sender, recipients },
             message,
             "Core\\Mail::send",

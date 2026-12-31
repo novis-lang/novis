@@ -9101,7 +9101,7 @@ mod tests {
                     "https://127.0.0.1:8443/next",
                     false,
                     MEMBER,
-                    std::time::Instant::now() + std::time::Duration::from_secs(5),
+                    std::time::Instant::now() + std::time::Duration::from_secs(3600),
                 )
             };
 

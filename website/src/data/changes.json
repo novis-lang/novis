@@ -5,6 +5,10 @@
       "hash": "3b6283c9491a29de",
       "why": "only a test moved: it has a smaller input under Miri, or does not run there, and the method does what it did"
     },
+    "Core\\Cache::memory": {
+      "hash": "724128f5583b51d6",
+      "why": "Only a test's time limit changed: it waits longer when the test runs under Miri."
+    },
     "Core\\Html::sanitize": {
       "hash": "b1853bbcbda720da",
       "why": "only a test moved: it has a smaller input under Miri, or does not run there, and the method does what it did"
