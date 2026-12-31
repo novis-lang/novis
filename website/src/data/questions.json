@@ -13,7 +13,7 @@
   },
   "/datenschutz/": {
     "feature": "datenschutz.mdx",
-    "hash": "8948d89f910de335",
+    "hash": "039096261002f8fa",
     "questions": [
       "Does the Novis website use cookies or tracking?",
       "What data does the Novis website collect about visitors?",
@@ -899,7 +899,7 @@
   },
   "/impressum/": {
     "feature": "impressum.mdx",
-    "hash": "897c5ed01aff18f9",
+    "hash": "225ee7eb70bf3519",
     "questions": [
       "Who owns and publishes the Novis website?",
       "How do I contact the people behind Novis?",
